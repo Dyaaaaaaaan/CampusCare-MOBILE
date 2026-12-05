@@ -1,5 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import {
+  ensureNotificationPermission,
+  notifyAdminNewReport,
   notifyReportCreated,
   notifyReportStatusChanged,
 } from "@/services/report-notifications";
@@ -125,6 +127,7 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
     }
 
     load("initial");
+    void ensureNotificationPermission();
   }, [userId, load]);
 
   useEffect(() => {
@@ -138,12 +141,33 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
     };
 
     channel = isAdmin
-      ? channel.on("postgres_changes", changes, handleReportUpdate)
+      ? channel
+          .on("postgres_changes", changes, handleReportUpdate)
+          .on(
+            "postgres_changes",
+            { event: "INSERT", schema: "public", table: "reports" },
+            handleReportInsert,
+          )
       : channel.on(
           "postgres_changes",
           { ...changes, filter: `user_id=eq.${userId}` },
           handleReportUpdate,
         );
+
+    function handleReportInsert(payload: { new: Record<string, unknown> }) {
+      const inserted = payload.new as unknown as Report;
+      if (!inserted.id || !inserted.title) return;
+      if (reportsRef.current.some((report) => report.id === inserted.id)) return;
+
+      const nextReports = [inserted, ...reportsRef.current].sort(byNewest);
+      reportsRef.current = nextReports;
+      knownStatuses.current.set(inserted.id, inserted.status);
+      setReports(nextReports);
+
+      if (inserted.user_id !== userId) {
+        void notifyAdminNewReport(inserted.id, inserted.title, inserted.location);
+      }
+    }
 
     function handleReportUpdate(payload: { new: Record<string, unknown> }) {
       const updated = payload.new as unknown as Report;
@@ -165,7 +189,6 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (
-        !isAdmin &&
         previousReport &&
         previousStatus &&
         previousStatus !== updated.status &&

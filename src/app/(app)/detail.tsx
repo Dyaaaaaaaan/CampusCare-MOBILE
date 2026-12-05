@@ -1,3 +1,9 @@
+import {
+  hapticError,
+  hapticImpactMedium,
+  hapticSelection,
+  hapticSuccess,
+} from "@/services/haptics";
 import { REPORT_STATUSES, ReportStatus, useReports } from "@/store/reports-store";
 import { useAuth } from "@/store/auth-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -18,8 +24,14 @@ export default function DetailScreen() {
   async function handleStatus(status: ReportStatus) {
     if (!report || report.status === status) return;
     setError("");
+    void hapticSelection();
     const failure = await updateStatus(report, status); // UPDATE
-    if (failure) setError(failure);
+    if (failure) {
+      setError(failure);
+      void hapticError();
+      return;
+    }
+    void hapticSuccess();
   }
 
   async function handleDelete() {
@@ -29,8 +41,10 @@ export default function DetailScreen() {
     if (failure) {
       setError(failure);
       setConfirmDelete(false);
+      void hapticError();
       return;
     }
+    void hapticSuccess();
     router.back();
   }
 
@@ -124,7 +138,13 @@ export default function DetailScreen() {
           </Pressable>
         </View>
       ) : (
-        <Pressable style={styles.deleteLink} onPress={() => setConfirmDelete(true)}>
+        <Pressable
+          style={styles.deleteLink}
+          onPress={() => {
+            void hapticImpactMedium();
+            setConfirmDelete(true);
+          }}
+        >
           <Text style={styles.deleteText}>Hapus Laporan</Text>
         </Pressable>
       )}

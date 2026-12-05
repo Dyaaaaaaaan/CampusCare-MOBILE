@@ -1,3 +1,8 @@
+import {
+  hapticError,
+  hapticSuccess,
+  hapticWarning,
+} from "@/services/haptics";
 import { useReports } from "@/store/reports-store";
 import { useRouter } from "expo-router";
 import {
@@ -48,6 +53,7 @@ export default function CreateReportScreen() {
         setLocationMessage(
           "Izin lokasi ditolak. Laporan tetap bisa dikirim tanpa koordinat.",
         );
+        void hapticWarning();
         return;
       }
 
@@ -57,6 +63,7 @@ export default function CreateReportScreen() {
         setLocationMessage(
           "Layanan lokasi perangkat tidak aktif. Aktifkan GPS lalu coba lagi.",
         );
+        void hapticWarning();
         return;
       }
 
@@ -69,11 +76,13 @@ export default function CreateReportScreen() {
       };
       setCoordinates(nextCoordinates);
       setLocationMessage("Koordinat akan disimpan bersama laporan.");
+      void hapticSuccess();
     } catch {
       setCoordinates(null);
       setLocationMessage(
         "Lokasi tidak tersedia. Periksa GPS perangkat lalu coba lagi.",
       );
+      void hapticError();
     } finally {
       setGettingLocation(false);
     }
@@ -89,6 +98,7 @@ export default function CreateReportScreen() {
 
     if (!cleanTitle || !cleanLocation || !cleanDescription) {
       setError("Semua kolom wajib diisi.");
+      void hapticError();
       return;
     }
 
@@ -108,9 +118,11 @@ export default function CreateReportScreen() {
 
     if (failure) {
       setError(failure);
+      void hapticError();
       return;
     }
 
+    void hapticSuccess();
     router.replace("/"); // router.replace()
   }
 
