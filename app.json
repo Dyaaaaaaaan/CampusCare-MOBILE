@@ -35,6 +35,13 @@
       ],
       "expo-font",
       "expo-image",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Izinkan CampusCare mengambil koordinat saat Anda menambahkan laporan."
+        }
+      ],
+      "expo-notifications",
       "expo-secure-store",
       "expo-status-bar",
       "expo-web-browser"

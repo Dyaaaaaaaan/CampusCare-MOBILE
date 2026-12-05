@@ -1,16 +1,22 @@
 import { useReports } from "@/store/reports-store";
 import { useRouter } from "expo-router";
+import {
+  getCurrentPositionAsync,
+  hasServicesEnabledAsync,
+  LocationAccuracy,
+  requestForegroundPermissionsAsync,
+} from "expo-location";
 import { useState } from "react";
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 export default function CreateReportScreen() {
@@ -20,8 +26,58 @@ export default function CreateReportScreen() {
   const [title, setTitle] = useState(""); //state
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
+  const [coordinates, setCoordinates] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [locationMessage, setLocationMessage] = useState("");
+  const [gettingLocation, setGettingLocation] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  async function handleGetLocation() {
+    if (gettingLocation) return;
+
+    setGettingLocation(true);
+    setLocationMessage("");
+
+    try {
+      const permission = await requestForegroundPermissionsAsync();
+      if (permission.status !== "granted") {
+        setCoordinates(null);
+        setLocationMessage(
+          "Izin lokasi ditolak. Laporan tetap bisa dikirim tanpa koordinat.",
+        );
+        return;
+      }
+
+      const servicesEnabled = await hasServicesEnabledAsync();
+      if (!servicesEnabled) {
+        setCoordinates(null);
+        setLocationMessage(
+          "Layanan lokasi perangkat tidak aktif. Aktifkan GPS lalu coba lagi.",
+        );
+        return;
+      }
+
+      const current = await getCurrentPositionAsync({
+        accuracy: LocationAccuracy.Balanced,
+      });
+      const nextCoordinates = {
+        latitude: current.coords.latitude,
+        longitude: current.coords.longitude,
+      };
+      setCoordinates(nextCoordinates);
+      setLocationMessage("Koordinat akan disimpan bersama laporan.");
+    } catch {
+      setCoordinates(null);
+      setLocationMessage(
+        "Lokasi tidak tersedia. Periksa GPS perangkat lalu coba lagi.",
+      );
+    } finally {
+      setGettingLocation(false);
+    }
+  }
 
   async function handleSubmit() {
     // Cegah multiple submission.
@@ -44,6 +100,8 @@ export default function CreateReportScreen() {
       title: cleanTitle,
       location: cleanLocation,
       description: cleanDescription,
+      latitude: coordinates?.latitude ?? null,
+      longitude: coordinates?.longitude ?? null,
     });
 
     setSubmitting(false);
@@ -61,7 +119,10 @@ export default function CreateReportScreen() {
       style={styles.flex}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={styles.title}>Buat Laporan</Text>
         <Text style={styles.subtitle}>
           Isi informasi fasilitas kampus yang bermasalah.
@@ -83,6 +144,43 @@ export default function CreateReportScreen() {
             placeholder="Contoh: Gedung Kuliah"
             style={styles.input}
           />
+
+          <Text style={styles.label}>Koordinat GPS (opsional)</Text>
+          <Pressable
+            style={[styles.locationButton, gettingLocation && styles.submitDisabled]}
+            onPress={handleGetLocation}
+            disabled={gettingLocation || submitting}
+            accessibilityRole="button"
+          >
+            {gettingLocation ? (
+              <ActivityIndicator color="#1d4ed8" />
+            ) : (
+              <Text style={styles.locationButtonText}>Ambil Lokasi</Text>
+            )}
+          </Pressable>
+          {coordinates ? (
+            <View style={styles.coordinatesCard}>
+              <Text style={styles.coordinatesText}>
+                Latitude: {coordinates.latitude.toFixed(6)}
+              </Text>
+              <Text style={styles.coordinatesText}>
+                Longitude: {coordinates.longitude.toFixed(6)}
+              </Text>
+            </View>
+          ) : null}
+          {locationMessage ? (
+            <Text
+              style={
+                coordinates ? styles.locationSuccess : styles.locationHint
+              }
+            >
+              {locationMessage}
+            </Text>
+          ) : (
+            <Text style={styles.locationHint}>
+              Lokasi tidak wajib. Izin diminta hanya saat tombol ini dipilih.
+            </Text>
+          )}
 
           <Text style={styles.label}>Deskripsi masalah</Text>
           <TextInput
@@ -134,6 +232,27 @@ const styles = StyleSheet.create({
     color: "#0f172a",
     fontSize: 15,
   },
+  locationButton: {
+    borderWidth: 1,
+    borderColor: "#93c5fd",
+    backgroundColor: "#eff6ff",
+    borderRadius: 10,
+    minHeight: 48,
+    padding: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 7,
+  },
+  locationButtonText: { color: "#1d4ed8", fontWeight: "700" },
+  coordinatesCard: {
+    backgroundColor: "#f8fafc",
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 8,
+  },
+  coordinatesText: { color: "#0f172a", fontSize: 13, lineHeight: 20 },
+  locationHint: { color: "#64748b", fontSize: 12, lineHeight: 18, marginTop: 7 },
+  locationSuccess: { color: "#15803d", fontSize: 12, lineHeight: 18, marginTop: 7 },
   multiline: { minHeight: 110 },
   error: { color: "#dc2626", marginVertical: 8 },
   submit: {

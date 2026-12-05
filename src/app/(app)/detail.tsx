@@ -1,16 +1,19 @@
 import { REPORT_STATUSES, ReportStatus, useReports } from "@/store/reports-store";
+import { useAuth } from "@/store/auth-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 export default function DetailScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { reports, updateStatus, deleteReport } = useReports();
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const report = reports.find((item) => item.id === id);
+  const canManageStatus = user?.app_metadata?.role === "admin";
 
   async function handleStatus(status: ReportStatus) {
     if (!report || report.status === status) return;
@@ -61,29 +64,49 @@ export default function DetailScreen() {
         <Text style={styles.label}>Lokasi</Text>
         <Text style={styles.value}>{report.location}</Text>
 
+        {report.latitude != null && report.longitude != null ? (
+          <>
+            <Text style={styles.label}>Koordinat GPS</Text>
+            <Text style={styles.value}>
+              Latitude {report.latitude.toFixed(6)}
+            </Text>
+            <Text style={styles.value}>
+              Longitude {report.longitude.toFixed(6)}
+            </Text>
+          </>
+        ) : null}
+
         <Text style={styles.label}>Deskripsi</Text>
         <Text style={styles.value}>{report.description}</Text>
       </View>
 
-      <Text style={styles.sectionLabel}>Ubah status</Text>
-      <View style={styles.statusRow}>
-        {REPORT_STATUSES.map((status) => (
-          <Pressable
-            key={status}
-            style={[styles.chip, report.status === status && styles.chipActive]}
-            onPress={() => handleStatus(status)}
-          >
-            <Text
-              style={[
-                styles.chipText,
-                report.status === status && styles.chipTextActive,
-              ]}
-            >
-              {status}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      {canManageStatus ? (
+        <>
+          <Text style={styles.sectionLabel}>Ubah status</Text>
+          <View style={styles.statusRow}>
+            {REPORT_STATUSES.map((status) => (
+              <Pressable
+                key={status}
+                style={[styles.chip, report.status === status && styles.chipActive]}
+                onPress={() => handleStatus(status)}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    report.status === status && styles.chipTextActive,
+                  ]}
+                >
+                  {status}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : (
+        <Text style={styles.adminNote}>
+          Status diperbarui oleh admin melalui CampusCare Web.
+        </Text>
+      )}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -137,6 +160,14 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: "#ffffff", fontWeight: "700" },
   sectionLabel: { color: "#334155", fontWeight: "700", marginBottom: 10 },
+  adminNote: {
+    color: "#64748b",
+    backgroundColor: "#ffffff",
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 16,
+    lineHeight: 20,
+  },
   statusRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
   chip: {
     flex: 1,

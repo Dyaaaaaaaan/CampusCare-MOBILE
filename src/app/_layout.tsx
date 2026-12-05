@@ -1,4 +1,5 @@
 import { AuthProvider, useAuth } from "@/store/auth-context";
+import NotificationObserver from "@/components/notification-observer";
 import { ReportProvider } from "@/store/reports-store";
 import {
   DarkTheme,
@@ -39,6 +40,8 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(app)" />
       </Stack>
+
+      <NotificationObserver />
 
       {/* Smooth loading shield: mencegah layout flickering saat startup. */}
       {isLoading ? (

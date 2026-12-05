@@ -1,16 +1,11 @@
 import { useReports } from "@/store/reports-store";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 export default function ExploreScreen() {
   const router = useRouter();
   const { reports } = useReports();
-  const [lastUpdated, setLastUpdated] = useState(""); //useState + useEffect
-
-  useEffect(() => {
-    setLastUpdated(new Date().toLocaleString("id-ID"));
-  }, [reports]);
+  const lastUpdated = new Date().toLocaleString("id-ID");
 
   return (
     <ScrollView contentContainerStyle={styles.content}>

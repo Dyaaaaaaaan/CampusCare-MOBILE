@@ -1,7 +1,6 @@
 import { useAuth } from "@/store/auth-context";
 import { Report, useReports } from "@/store/reports-store";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -31,18 +30,12 @@ export default function HomeScreen() {
   const displayName =
     (user?.user_metadata?.full_name as string | undefined) ?? user?.email ?? "";
 
-  const [lastUpdated, setLastUpdated] = useState("");
-
-  useEffect(() => {
-    setLastUpdated(
-      new Date().toLocaleString("id-ID", {
-        day: "2-digit",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    );
-  }, [reports]);
+  const lastUpdated = new Date().toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
   const waiting = reports.filter((r) => r.status === "Menunggu").length;
 

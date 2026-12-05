@@ -53,8 +53,28 @@ export default function WeatherScreen() {
   // ==================================
 
   useEffect(() => {
-    loadWeather();
-  }, [loadWeather]);
+    let active = true;
+
+    getWeatherWithPromise()
+      .then((data) => {
+        if (active) setWeather(data);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Terjadi kesalahan yang tidak diketahui",
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // ==================================
   // KONVERSI KODE CUACA

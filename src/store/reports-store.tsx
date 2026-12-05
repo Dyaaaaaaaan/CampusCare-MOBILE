@@ -1,4 +1,8 @@
 import { supabase } from "@/lib/supabase";
+import {
+  notifyReportCreated,
+  notifyReportStatusChanged,
+} from "@/services/report-notifications";
 import { useAuth } from "@/store/auth-context";
 import React, {
   createContext,
@@ -22,9 +26,12 @@ export interface Report {
   description: string;
   status: ReportStatus;
   created_at: string;
+  latitude: number | null;
+  longitude: number | null;
 }
 
-export type NewReport = Pick<Report, "title" | "location" | "description">;
+export type NewReport = Pick<Report, "title" | "location" | "description"> &
+  Partial<Pick<Report, "latitude" | "longitude">>;
 
 // Semua aksi tulis mengembalikan pesan error (string) atau null jika sukses.
 interface ReportsContextType {
@@ -46,6 +53,7 @@ const byNewest = (a: Report, b: Report) =>
 export function ReportProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
+  const isAdmin = user?.app_metadata?.role === "admin";
 
   const [reports, setReports] = useState<Report[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -54,6 +62,14 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
 
   // Mencegah respons lama menimpa data setelah user berganti / logout.
   const requestId = useRef(0);
+  const reportsRef = useRef<Report[]>([]);
+  const knownStatuses = useRef(new Map<string, ReportStatus>());
+  const pendingMobileStatusChanges = useRef(new Set<string>());
+
+  useEffect(() => {
+    reportsRef.current = reports;
+    knownStatuses.current = new Map(reports.map((report) => [report.id, report.status]));
+  }, [reports]);
 
   // READ (SELECT): urut dari terbaru. Isolasi data dijaga oleh RLS di database,
   // sehingga tidak ada filter user_id di sisi client.
@@ -74,7 +90,12 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       if (queryError) {
         setError(queryError.message);
       } else {
-        setReports((data ?? []) as Report[]);
+        const nextReports = (data ?? []) as Report[];
+        reportsRef.current = nextReports;
+        knownStatuses.current = new Map(
+          nextReports.map((report) => [report.id, report.status]),
+        );
+        setReports(nextReports);
       }
     } catch (caught) {
       if (current !== requestId.current) return;
@@ -91,6 +112,11 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
     if (!userId) {
       // Logout: kosongkan data agar tidak bocor ke akun berikutnya.
       requestId.current++;
+      reportsRef.current = [];
+      knownStatuses.current.clear();
+      pendingMobileStatusChanges.current.clear();
+      // Prevent a previous account's reports from rendering after sign-out.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setReports([]);
       setError(null);
       setIsLoading(false);
@@ -100,6 +126,64 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
 
     load("initial");
   }, [userId, load]);
+
+  useEffect(() => {
+    if (!userId) return;
+
+    let channel = supabase.channel(`reports-status:${userId}`);
+    const changes = {
+      event: "UPDATE" as const,
+      schema: "public",
+      table: "reports",
+    };
+
+    channel = isAdmin
+      ? channel.on("postgres_changes", changes, handleReportUpdate)
+      : channel.on(
+          "postgres_changes",
+          { ...changes, filter: `user_id=eq.${userId}` },
+          handleReportUpdate,
+        );
+
+    function handleReportUpdate(payload: { new: Record<string, unknown> }) {
+      const updated = payload.new as unknown as Report;
+      if (!updated.id || !updated.status) return;
+
+      const previousStatus = knownStatuses.current.get(updated.id);
+      const isOwnMobileChange = pendingMobileStatusChanges.current.has(updated.id);
+      const previousReport = reportsRef.current.find(
+        (report) => report.id === updated.id,
+      );
+
+      knownStatuses.current.set(updated.id, updated.status);
+      if (previousReport) {
+        const nextReports = reportsRef.current.map((report) =>
+          report.id === updated.id ? { ...report, ...updated } : report,
+        );
+        reportsRef.current = nextReports;
+        setReports(nextReports);
+      }
+
+      if (
+        !isAdmin &&
+        previousReport &&
+        previousStatus &&
+        previousStatus !== updated.status &&
+        !isOwnMobileChange
+      ) {
+        void notifyReportStatusChanged(
+          updated.id,
+          previousReport.title,
+          updated.status,
+        );
+      }
+    }
+
+    void channel.subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [isAdmin, userId]);
 
   const refresh = useCallback(() => load("refresh"), [load]);
 
@@ -115,9 +199,14 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
         ...input,
         status: "Menunggu",
         created_at: new Date().toISOString(),
+        latitude: input.latitude ?? null,
+        longitude: input.longitude ?? null,
       };
 
-      setReports((current) => [optimistic, ...current]);
+      const optimisticReports = [optimistic, ...reportsRef.current];
+      reportsRef.current = optimisticReports;
+      knownStatuses.current.set(optimistic.id, optimistic.status);
+      setReports(optimisticReports);
 
       try {
         const { data, error: insertError } = await supabase
@@ -134,10 +223,20 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
         setReports((current) =>
           current.map((item) => (item.id === tempId ? (data as Report) : item)),
         );
+        reportsRef.current = reportsRef.current.map((item) =>
+          item.id === tempId ? (data as Report) : item,
+        );
+        knownStatuses.current.delete(tempId);
+        knownStatuses.current.set(data.id, data.status as ReportStatus);
+        void notifyReportCreated(data.id, data.title);
         return null;
       } catch (caught) {
         // Rollback.
         setReports((current) => current.filter((item) => item.id !== tempId));
+        reportsRef.current = reportsRef.current.filter(
+          (item) => item.id !== tempId,
+        );
+        knownStatuses.current.delete(tempId);
         return caught instanceof Error ? caught.message : "Gagal menyimpan laporan.";
       }
     },
@@ -147,9 +246,14 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
   // UPDATE + Optimistic UI.
   const updateStatus = useCallback(
     async (report: Report, status: ReportStatus): Promise<string | null> => {
-      setReports((current) =>
-        current.map((item) => (item.id === report.id ? { ...item, status } : item)),
+      if (!isAdmin) return "Hanya admin yang dapat mengubah status laporan.";
+
+      pendingMobileStatusChanges.current.add(report.id);
+      const optimisticReports = reportsRef.current.map((item) =>
+        item.id === report.id ? { ...item, status } : item,
       );
+      reportsRef.current = optimisticReports;
+      setReports(optimisticReports);
 
       try {
         const { error: updateError } = await supabase
@@ -158,22 +262,34 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
           .eq("id", report.id);
 
         if (updateError) throw new Error(updateError.message);
+        knownStatuses.current.set(report.id, status);
+        pendingMobileStatusChanges.current.delete(report.id);
         return null;
       } catch (caught) {
         // Rollback ke status sebelumnya.
         setReports((current) =>
           current.map((item) => (item.id === report.id ? report : item)),
         );
+        reportsRef.current = reportsRef.current.map((item) =>
+          item.id === report.id ? report : item,
+        );
+        knownStatuses.current.set(report.id, report.status);
+        pendingMobileStatusChanges.current.delete(report.id);
         return caught instanceof Error ? caught.message : "Gagal memperbarui status.";
       }
     },
-    [],
+    [isAdmin],
   );
 
   // DELETE + Optimistic UI.
   const deleteReport = useCallback(
     async (report: Report): Promise<string | null> => {
-      setReports((current) => current.filter((item) => item.id !== report.id));
+      const remainingReports = reportsRef.current.filter(
+        (item) => item.id !== report.id,
+      );
+      reportsRef.current = remainingReports;
+      knownStatuses.current.delete(report.id);
+      setReports(remainingReports);
 
       try {
         const { error: deleteError } = await supabase
@@ -186,6 +302,8 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       } catch (caught) {
         // Rollback: kembalikan item lalu urutkan ulang.
         setReports((current) => [...current, report].sort(byNewest));
+        reportsRef.current = [...reportsRef.current, report].sort(byNewest);
+        knownStatuses.current.set(report.id, report.status);
         return caught instanceof Error ? caught.message : "Gagal menghapus laporan.";
       }
     },

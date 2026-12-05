@@ -1,11 +1,17 @@
 import * as SecureStore from "expo-secure-store";
 import { useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 const TOKEN_KEY = "campuscare_user_token";
 const isWeb = Platform.OS === "web";
 
-// SecureStore tidak tersedia di web -> fallback ke localStorage (hanya untuk demo).
 async function saveToken(token: string) {
   if (isWeb) return window.localStorage.setItem(TOKEN_KEY, token);
   await SecureStore.setItemAsync(TOKEN_KEY, token);
@@ -45,7 +51,9 @@ export default function SecureVaultDemo() {
     try {
       const token = await loadToken();
       setVaultValue(token);
-      setStatus(token ? "Token berhasil dimuat." : "Tidak ada token di storage.");
+      setStatus(
+        token ? "Token berhasil dimuat." : "Tidak ada token di storage.",
+      );
     } catch (error) {
       setStatus(`Gagal memuat: ${String(error)}`);
     }
@@ -65,7 +73,10 @@ export default function SecureVaultDemo() {
     <View style={styles.card}>
       <Text style={styles.title}>Encrypted Vault Demo</Text>
       <Text style={styles.platform}>
-        Platform: {isWeb ? "Web Browser (localStorage)" : "SecureStore (Keychain/Keystore)"}
+        Platform:{" "}
+        {isWeb
+          ? "Web Browser (localStorage)"
+          : "SecureStore (Keychain/Keystore)"}
       </Text>
 
       <TextInput
@@ -102,8 +113,19 @@ export default function SecureVaultDemo() {
 
 const styles = StyleSheet.create({
   card: { backgroundColor: "#ffffff", borderRadius: 16, padding: 20 },
-  title: { fontSize: 20, fontWeight: "800", color: "#0f172a", textAlign: "center" },
-  platform: { fontSize: 11, color: "#64748b", textAlign: "center", marginTop: 6, marginBottom: 16 },
+  title: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#0f172a",
+    textAlign: "center",
+  },
+  platform: {
+    fontSize: 11,
+    color: "#64748b",
+    textAlign: "center",
+    marginTop: 6,
+    marginBottom: 16,
+  },
   input: {
     borderWidth: 1,
     borderColor: "#cbd5e1",
@@ -113,7 +135,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     marginBottom: 12,
   },
-  primary: { backgroundColor: "#2563eb", borderRadius: 12, padding: 14, alignItems: "center" },
+  primary: {
+    backgroundColor: "#2563eb",
+    borderRadius: 12,
+    padding: 14,
+    alignItems: "center",
+  },
   primaryText: { color: "#ffffff", fontWeight: "700" },
   secondary: {
     borderWidth: 1,
@@ -133,7 +160,22 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 13,
   },
-  vaultBox: { marginTop: 10, padding: 12, borderRadius: 10, backgroundColor: "#eff6ff" },
-  vaultLabel: { fontSize: 10, fontWeight: "700", letterSpacing: 1, color: "#2563eb" },
-  vaultValue: { marginTop: 4, fontSize: 15, fontWeight: "700", color: "#0f172a" },
+  vaultBox: {
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: "#eff6ff",
+  },
+  vaultLabel: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1,
+    color: "#2563eb",
+  },
+  vaultValue: {
+    marginTop: 4,
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#0f172a",
+  },
 });

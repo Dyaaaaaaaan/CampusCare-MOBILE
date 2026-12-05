@@ -1,63 +1,72 @@
-# CampusCare (Mobile)
+# CampusCare Mobile
 
-Aplikasi pelaporan fasilitas kampus berbasis Expo + Supabase (Auth, Postgres + RLS, SecureStore).
-Panduan setup dan skenario demo Modul 4: [docs/DEMO-MODUL-4.md](docs/DEMO-MODUL-4.md).
+CampusCare membantu mahasiswa melaporkan kerusakan fasilitas kampus dan memantau status tindak lanjutnya. Aplikasi dibuat dengan Expo, React Native, TypeScript, dan Supabase.
 
----
+## Fitur
 
-# Welcome to your Expo app 👋
+- Daftar akun, masuk, dan keluar dengan Supabase Auth.
+- Buat, lihat, ubah status, dan hapus laporan fasilitas.
+- Simpan data laporan di Supabase dengan Row Level Security (RLS).
+- Lihat informasi cuaca area kampus.
+- Contoh penyimpanan token dengan SecureStore di perangkat dan `localStorage` di web.
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+## Persiapan
 
-## Get started
-
-1. Install dependencies
+1. Pasang dependensi:
 
    ```bash
    npm install
    ```
 
-2. Start the app
+2. Salin `.env.example` menjadi `.env`, lalu isi URL project dan anon key Supabase.
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+3. Jalankan `supabase/schema.sql` melalui SQL Editor pada project Supabase.
+4. Pastikan penyedia Email aktif di Supabase Authentication.
+5. Jalankan aplikasi:
 
    ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+   Gunakan perintah `npm run android`, `npm run ios`, atau `npm run web` untuk membuka target tertentu.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+Variabel yang diperlukan di `.env`:
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```dotenv
+EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Jangan commit `.env`. File tersebut berisi konfigurasi lokal; gunakan `.env.example` sebagai templat.
 
-### Other setup steps
+## Struktur proyek
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```text
+assets/                 Gambar dan ikon aplikasi
+docs/                   Panduan demo dan catatan proyek
+scripts/                Skrip bantu Expo
+src/
+  app/                  Layar dan navigasi Expo Router
+    (auth)/              Layar autentikasi
+    (app)/               Layar utama setelah masuk
+  components/           Komponen antarmuka yang digunakan ulang
+  constants/            Konstanta tema
+  hooks/                React hooks
+  lib/                  Klien Supabase
+  services/             Integrasi layanan eksternal, termasuk cuaca
+  store/                Konteks autentikasi dan data laporan
+  types/                Tipe data TypeScript
+supabase/               Skema database dan kebijakan RLS
+```
 
-## Learn more
+Folder pada tingkat teratas adalah satu-satunya root proyek. Jalankan perintah `npm` dan Expo dari folder ini.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Panduan tambahan
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- [Panduan setup dan demo Modul 4](docs/DEMO-MODUL-4.md)
+- [Integrasi akses perangkat Modul 5](docs/MODUL-5-DEVICE-ACCESS.md)
+- [Skema Supabase](supabase/schema.sql)
