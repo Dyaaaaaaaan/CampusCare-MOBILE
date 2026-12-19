@@ -1,11 +1,34 @@
+import {
+  cancelReportReminder,
+  scheduleDailyCampusReminder,
+} from "@/services/report-notifications";
 import { useReports } from "@/store/reports-store";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 
 export default function ExploreScreen() {
   const router = useRouter();
   const { reports } = useReports();
+  const [dailyReminderId, setDailyReminderId] = useState<string | null>(null);
   const lastUpdated = new Date().toLocaleString("id-ID");
+
+  async function handleToggleDailyReminder(enabled: boolean) {
+    if (enabled) {
+      const id = await scheduleDailyCampusReminder();
+      setDailyReminderId(id);
+    } else if (dailyReminderId) {
+      await cancelReportReminder(dailyReminderId);
+      setDailyReminderId(null);
+    }
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -29,6 +52,21 @@ export default function ExploreScreen() {
         <Text style={styles.cardTitle}>Ringkasan aplikasi</Text>
         <Text style={styles.description}>Total laporan: {reports.length}</Text>
         <Text style={styles.updated}>Terakhir diperbarui: {lastUpdated}</Text>
+      </View>
+
+      <View style={styles.card}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={styles.cardTitle}>Pengingat Harian (08:00)</Text>
+            <Text style={styles.step}>
+              Terima notifikasi rutin setiap pagi untuk cek laporan kampus.
+            </Text>
+          </View>
+          <Switch
+            value={dailyReminderId !== null}
+            onValueChange={handleToggleDailyReminder}
+          />
+        </View>
       </View>
 
       <Pressable style={styles.button} onPress={() => router.back()}>

@@ -4,11 +4,15 @@ import {
   hapticSelection,
   hapticSuccess,
 } from "@/services/haptics";
+import {
+  cancelReportReminder,
+  scheduleReportFollowUpReminder,
+} from "@/services/report-notifications";
 import { REPORT_STATUSES, ReportStatus, useReports } from "@/store/reports-store";
 import { useAuth } from "@/store/auth-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 export default function DetailScreen() {
   const router = useRouter();
@@ -17,6 +21,8 @@ export default function DetailScreen() {
   const { reports, updateStatus, deleteReport } = useReports();
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [reminderId, setReminderId] = useState<string | null>(null);
+  const [photoModalVisible, setPhotoModalVisible] = useState(false);
 
   const report = reports.find((item) => item.id === id);
   const canManageStatus = user?.app_metadata?.role === "admin";
@@ -48,11 +54,46 @@ export default function DetailScreen() {
     router.back();
   }
 
+  async function handleToggleReminder() {
+    if (!report) return;
+    void hapticSelection();
+    if (reminderId) {
+      await cancelReportReminder(reminderId);
+      setReminderId(null);
+      return;
+    }
+    const scheduledId = await scheduleReportFollowUpReminder(
+      report.id,
+      report.title,
+      10,
+    );
+    if (scheduledId) {
+      setReminderId(scheduledId);
+      void hapticSuccess();
+    } else {
+      void hapticError();
+    }
+  }
+
   if (!report) {
     return (
       <View style={styles.center}>
         <Text style={styles.title}>Laporan tidak ditemukan</Text>
-        <Pressable style={styles.button} onPress={() => router.back()}>
+        <Pressable
+        style={[
+          styles.button,
+          { backgroundColor: reminderId ? "#d97706" : "#0f766e", marginBottom: 10 },
+        ]}
+        onPress={handleToggleReminder}
+      >
+        <Text style={styles.buttonText}>
+          {reminderId
+            ? "Batalkan Pengingat Tindak Lanjut"
+            : "Ingatkan Saya 10 Detik Lagi"}
+        </Text>
+      </Pressable>
+
+      <Pressable style={styles.button} onPress={() => router.back()}>
           <Text style={styles.buttonText}>Kembali</Text>
         </Pressable>
       </View>
@@ -78,15 +119,34 @@ export default function DetailScreen() {
         <Text style={styles.label}>Lokasi</Text>
         <Text style={styles.value}>{report.location}</Text>
 
-        {report.latitude != null && report.longitude != null ? (
+        {(report.photoUri ?? report.photo_uri) ? (
           <>
-            <Text style={styles.label}>Koordinat GPS</Text>
-            <Text style={styles.value}>
-              Latitude {report.latitude.toFixed(6)}
-            </Text>
-            <Text style={styles.value}>
-              Longitude {report.longitude.toFixed(6)}
-            </Text>
+            <Text style={styles.label}>Foto Laporan</Text>
+            <Pressable onPress={() => setPhotoModalVisible(true)}>
+              <Image
+                source={{ uri: (report.photoUri ?? report.photo_uri)! }}
+                style={styles.photo}
+                resizeMode="cover"
+              />
+            </Pressable>
+            <Modal
+              visible={photoModalVisible}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setPhotoModalVisible(false)}
+            >
+              <Pressable
+                style={styles.modalBackdrop}
+                onPress={() => setPhotoModalVisible(false)}
+              >
+                <Image
+                  source={{ uri: (report.photoUri ?? report.photo_uri)! }}
+                  style={styles.modalImage}
+                  resizeMode="contain"
+                />
+                <Text style={styles.modalCloseText}>Ketuk di mana saja untuk tutup</Text>
+              </Pressable>
+            </Modal>
           </>
         ) : null}
 
@@ -123,6 +183,20 @@ export default function DetailScreen() {
       )}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      <Pressable
+        style={[
+          styles.button,
+          { backgroundColor: reminderId ? "#d97706" : "#0f766e", marginBottom: 10 },
+        ]}
+        onPress={handleToggleReminder}
+      >
+        <Text style={styles.buttonText}>
+          {reminderId
+            ? "Batalkan Pengingat Tindak Lanjut"
+            : "Ingatkan Saya 10 Detik Lagi"}
+        </Text>
+      </Pressable>
 
       <Pressable style={styles.button} onPress={() => router.back()}>
         <Text style={styles.buttonText}>‹ Kembali</Text>
@@ -172,6 +246,29 @@ const styles = StyleSheet.create({
   },
   label: { color: "#64748b", fontSize: 13, marginTop: 12 },
   value: { color: "#0f172a", fontSize: 16, fontWeight: "600", marginTop: 5 },
+  photo: {
+    width: "100%",
+    height: 200,
+    borderRadius: 12,
+    marginTop: 8,
+    backgroundColor: "#e2e8f0",
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.92)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 16,
+  },
+  modalImage: {
+    width: "100%",
+    height: "80%",
+  },
+  modalCloseText: {
+    color: "#cbd5e1",
+    fontSize: 13,
+    marginTop: 12,
+  },
   button: {
     backgroundColor: "#2563eb",
     padding: 15,

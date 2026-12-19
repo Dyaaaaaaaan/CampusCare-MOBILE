@@ -3,11 +3,13 @@ import { Report, useReports } from "@/store/reports-store";
 import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 
@@ -124,7 +126,15 @@ export default function HomeScreen() {
             }
           >
             <View style={styles.reportIcon}>
-              <Text style={styles.iconText}>!</Text>
+              {(report.photoUri ?? report.photo_uri) ? (
+                <Image
+                  source={{ uri: (report.photoUri ?? report.photo_uri)! }}
+                  style={{ width: "100%", height: "100%", borderRadius: 10 }}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Text style={styles.iconText}>!</Text>
+              )}
             </View>
 
             <View style={styles.reportInfo}>
@@ -168,7 +178,17 @@ export default function HomeScreen() {
         style={styles.secondaryButton}
         onPress={() => router.push("/vault")}
       >
-        <Text style={styles.secondaryButtonText}>Brankas Token (SecureStore)</Text>
+        <Text style={styles.secondaryButtonText}>
+          Brankas Token (SecureStore)
+        </Text>
+      </Pressable>
+
+      {/*TOMBOL DEMO CAMERA */}
+      <Pressable
+        style={styles.secondaryButton}
+        onPress={() => router.push("/camera")}
+      >
+        <Text style={styles.secondaryButtonText}>Demo Camera</Text>
       </Pressable>
 
       {/* TOMBOL INFORMASI APLIKASI */}
@@ -179,6 +199,14 @@ export default function HomeScreen() {
       >
         <Text style={styles.secondaryButtonText}>Informasi Aplikasi</Text>
       </Pressable>
+
+      <TouchableOpacity onPress={() => router.push("/local")}>
+        <Text>Local & Scheduled Notifications</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity onPress={() => router.push("/push")}>
+        <Text>Remote Push & Token</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }

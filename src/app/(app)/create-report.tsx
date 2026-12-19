@@ -4,12 +4,14 @@ import {
   hapticWarning,
 } from "@/services/haptics";
 import { useReports } from "@/store/reports-store";
+import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import {
   getCurrentPositionAsync,
   hasServicesEnabledAsync,
   LocationAccuracy,
   requestForegroundPermissionsAsync,
+  reverseGeocodeAsync,
 } from "expo-location";
 import { useState } from "react";
 import {
@@ -37,6 +39,19 @@ export default function CreateReportScreen() {
   } | null>(null);
   const [locationMessage, setLocationMessage] = useState("");
   const [gettingLocation, setGettingLocation] = useState(false);
+  const [detectedAddress, setDetectedAddress] = useState<string | null>(null);
+  const [photoName, setPhotoName] = useState<string | null>(null);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+
+  async function handlePickPhoto() {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: "image/*",
+      copyToCacheDirectory: true,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    setPhotoName(result.assets[0].name);
+    setPhotoUri(result.assets[0].uri);
+  }
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -75,7 +90,23 @@ export default function CreateReportScreen() {
         longitude: current.coords.longitude,
       };
       setCoordinates(nextCoordinates);
-      setLocationMessage("Koordinat akan disimpan bersama laporan.");
+
+      const places = await reverseGeocodeAsync(nextCoordinates);
+      const firstPlace = places[0];
+      const formattedAddress = firstPlace
+        ? [firstPlace.street, firstPlace.district, firstPlace.city]
+            .filter(Boolean)
+            .join(", ")
+        : null;
+
+      if (formattedAddress) {
+        setDetectedAddress(formattedAddress);
+        if (!location.trim()) {
+          setLocation(formattedAddress);
+        }
+      }
+
+      setLocationMessage("Lokasi kampus berhasil dideteksi.");
       void hapticSuccess();
     } catch {
       setCoordinates(null);
@@ -112,6 +143,7 @@ export default function CreateReportScreen() {
       description: cleanDescription,
       latitude: coordinates?.latitude ?? null,
       longitude: coordinates?.longitude ?? null,
+      photoUri,
     });
 
     setSubmitting(false);
@@ -156,8 +188,31 @@ export default function CreateReportScreen() {
             placeholder="Contoh: Gedung Kuliah"
             style={styles.input}
           />
+          <View style={styles.chipRow}>
+            {["GKB 1", "GKB 2", "Perpustakaan", "Lab Informatika", "Masjid"].map(
+              (area) => (
+                <Pressable
+                  key={area}
+                  style={[
+                    styles.areaChip,
+                    location === area && styles.areaChipActive,
+                  ]}
+                  onPress={() => setLocation(area)}
+                >
+                  <Text
+                    style={[
+                      styles.areaChipText,
+                      location === area && styles.areaChipTextActive,
+                    ]}
+                  >
+                    {area}
+                  </Text>
+                </Pressable>
+              ),
+            )}
+          </View>
 
-          <Text style={styles.label}>Koordinat GPS (opsional)</Text>
+          <Text style={styles.label}>Titik Lokasi Kampus (opsional)</Text>
           <Pressable
             style={[styles.locationButton, gettingLocation && styles.submitDisabled]}
             onPress={handleGetLocation}
@@ -167,16 +222,13 @@ export default function CreateReportScreen() {
             {gettingLocation ? (
               <ActivityIndicator color="#1d4ed8" />
             ) : (
-              <Text style={styles.locationButtonText}>Ambil Lokasi</Text>
+              <Text style={styles.locationButtonText}>Deteksi Lokasi Otomatis</Text>
             )}
           </Pressable>
-          {coordinates ? (
+          {detectedAddress ? (
             <View style={styles.coordinatesCard}>
               <Text style={styles.coordinatesText}>
-                Latitude: {coordinates.latitude.toFixed(6)}
-              </Text>
-              <Text style={styles.coordinatesText}>
-                Longitude: {coordinates.longitude.toFixed(6)}
+                Area terdeteksi: {detectedAddress}
               </Text>
             </View>
           ) : null}
@@ -193,6 +245,23 @@ export default function CreateReportScreen() {
               Lokasi tidak wajib. Izin diminta hanya saat tombol ini dipilih.
             </Text>
           )}
+
+          <Text style={styles.label}>Lampiran Foto Laporan (opsional)</Text>
+          <Pressable
+            style={styles.locationButton}
+            onPress={handlePickPhoto}
+            disabled={submitting}
+            accessibilityRole="button"
+          >
+            <Text style={styles.locationButtonText}>
+              {photoName ? "Ganti Foto Laporan" : "Pilih Foto dari Perangkat"}
+            </Text>
+          </Pressable>
+          {photoUri ? (
+            <View style={styles.coordinatesCard}>
+              <Text style={styles.coordinatesText}>Foto: {photoName}</Text>
+            </View>
+          ) : null}
 
           <Text style={styles.label}>Deskripsi masalah</Text>
           <TextInput
@@ -265,6 +334,32 @@ const styles = StyleSheet.create({
   coordinatesText: { color: "#0f172a", fontSize: 13, lineHeight: 20 },
   locationHint: { color: "#64748b", fontSize: 12, lineHeight: 18, marginTop: 7 },
   locationSuccess: { color: "#15803d", fontSize: 12, lineHeight: 18, marginTop: 7 },
+  chipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  areaChip: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 999,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: "#ffffff",
+  },
+  areaChipActive: {
+    backgroundColor: "#dbeafe",
+    borderColor: "#2563eb",
+  },
+  areaChipText: {
+    color: "#475569",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  areaChipTextActive: {
+    color: "#1d4ed8",
+  },
   multiline: { minHeight: 110 },
   error: { color: "#dc2626", marginVertical: 8 },
   submit: {

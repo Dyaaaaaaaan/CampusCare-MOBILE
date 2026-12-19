@@ -1,6 +1,8 @@
 import {
   AndroidImportance,
   AndroidNotificationPriority,
+  SchedulableTriggerInputTypes,
+  cancelScheduledNotificationAsync,
   getPermissionsAsync,
   requestPermissionsAsync,
   scheduleNotificationAsync,
@@ -132,4 +134,63 @@ export async function notifyReportStatusChanged(
     title: `Status laporan: ${status}`,
     body,
   });
+}
+
+export async function scheduleReportFollowUpReminder(
+  reportId: string,
+  title: string,
+  seconds = 10,
+): Promise<string | null> {
+  if (!(await hasNotificationPermission(true))) return null;
+
+  try {
+    return await scheduleNotificationAsync({
+      content: {
+        title: "Pengingat Tindak Lanjut CampusCare",
+        body: `Cek kembali perkembangan laporan “${title}”.`,
+        data: { reportId, screen: "/detail" },
+        sound: "default",
+        priority: AndroidNotificationPriority.HIGH,
+      },
+      trigger: {
+        type: SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds,
+      },
+    });
+  } catch (error) {
+    console.warn("Failed to schedule report follow-up reminder:", error);
+    return null;
+  }
+}
+
+export async function cancelReportReminder(notificationId: string) {
+  try {
+    await cancelScheduledNotificationAsync(notificationId);
+  } catch (error) {
+    console.warn("Failed to cancel report reminder:", error);
+  }
+}
+
+export async function scheduleDailyCampusReminder(): Promise<string | null> {
+  if (!(await hasNotificationPermission(true))) return null;
+
+  try {
+    return await scheduleNotificationAsync({
+      content: {
+        title: "CampusCare: Pengingat Harian",
+        body: "Cek pembaruan laporan fasilitas kampus hari ini.",
+        data: { screen: "/explore" },
+        sound: "default",
+        priority: AndroidNotificationPriority.HIGH,
+      },
+      trigger: {
+        type: SchedulableTriggerInputTypes.DAILY,
+        hour: 8,
+        minute: 0,
+      },
+    });
+  } catch (error) {
+    console.warn("Failed to schedule daily campus reminder:", error);
+    return null;
+  }
 }

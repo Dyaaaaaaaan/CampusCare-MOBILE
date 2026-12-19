@@ -30,10 +30,12 @@ export interface Report {
   created_at: string;
   latitude: number | null;
   longitude: number | null;
+  photoUri?: string | null;
+  photo_uri?: string | null;
 }
 
 export type NewReport = Pick<Report, "title" | "location" | "description"> &
-  Partial<Pick<Report, "latitude" | "longitude">>;
+  Partial<Pick<Report, "latitude" | "longitude" | "photoUri">>;
 
 // Semua aksi tulis mengembalikan pesan error (string) atau null jika sukses.
 interface ReportsContextType {
@@ -215,15 +217,17 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
     async (input: NewReport): Promise<string | null> => {
       if (!userId) return "Anda belum masuk.";
 
+      const { photoUri, ...dbInput } = input;
       const tempId = `temp-${Date.now()}`;
       const optimistic: Report = {
         id: tempId,
         user_id: userId,
-        ...input,
+        ...dbInput,
         status: "Menunggu",
         created_at: new Date().toISOString(),
-        latitude: input.latitude ?? null,
-        longitude: input.longitude ?? null,
+        latitude: dbInput.latitude ?? null,
+        longitude: dbInput.longitude ?? null,
+        photoUri: photoUri ?? null,
       };
 
       const optimisticReports = [optimistic, ...reportsRef.current];
@@ -234,7 +238,12 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       try {
         const { data, error: insertError } = await supabase
           .from("reports")
-          .insert({ ...input, status: "Menunggu", user_id: userId })
+          .insert({
+            ...dbInput,
+            photo_uri: photoUri ?? null,
+            status: "Menunggu",
+            user_id: userId,
+          })
           .select()
           .single();
 
