@@ -1,3 +1,4 @@
+import { getWeatherWithPromise } from "@/services/weatherService";
 import { useAuth } from "@/store/auth-context";
 import { Report, useReports } from "@/store/reports-store";
 import { Ionicons } from "@expo/vector-icons";
@@ -98,6 +99,7 @@ export default function HomeScreen() {
   });
 
   const [displayTemp, setDisplayTemp] = useState(28);
+  const [weatherDesc, setWeatherDesc] = useState("Memuat cuaca...");
   const weatherAnim = useRef(new Animated.Value(0)).current;
   const gridAnim = useRef(new Animated.Value(0)).current;
   const tempValue = useRef(new Animated.Value(0)).current;
@@ -108,12 +110,41 @@ export default function HomeScreen() {
       if (mounted) setDisplayTemp(Math.round(value));
     });
 
+    getWeatherWithPromise()
+      .then((data) => {
+        if (!mounted) return;
+        const targetTemp = Math.round(data.temperature);
+        setWeatherDesc(
+          data.weatherCode === 0
+            ? "Cerah"
+            : data.weatherCode <= 3
+              ? "Cerah Berawan"
+              : data.weatherCode >= 51
+                ? "Hujan"
+                : "Berawan"
+        );
+        AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
+          if (!mounted) return;
+          if (reduceMotion) {
+            setDisplayTemp(targetTemp);
+            return;
+          }
+          Animated.timing(tempValue, {
+            toValue: targetTemp,
+            duration: 300,
+            useNativeDriver: false,
+          }).start();
+        });
+      })
+      .catch(() => {
+        if (mounted) setWeatherDesc("Cerah Berawan");
+      });
+
     AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
       if (!mounted) return;
       if (reduceMotion) {
         weatherAnim.setValue(1);
         gridAnim.setValue(1);
-        setDisplayTemp(28);
         return;
       }
 
@@ -129,11 +160,6 @@ export default function HomeScreen() {
           friction: 7,
           tension: 50,
           useNativeDriver: true,
-        }),
-        Animated.timing(tempValue, {
-          toValue: 28,
-          duration: 250,
-          useNativeDriver: false,
         }),
       ]).start();
     });
@@ -315,7 +341,7 @@ export default function HomeScreen() {
           </View>
           <View style={styles.weatherRight}>
             <Text style={styles.weatherTemp}>{displayTemp}°C</Text>
-            <Text style={styles.weatherDesc}>Cerah Berawan</Text>
+            <Text style={styles.weatherDesc}>{weatherDesc}</Text>
             <View style={styles.weatherLocRow}>
               <Ionicons name="location-outline" size={13} color="#DBEAFE" />
               <Text style={styles.weatherLoc}>Area Kampus UMM</Text>
