@@ -236,11 +236,40 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       setReports(optimisticReports);
 
       try {
+        let finalPhotoUrl = photoUri ?? null;
+        if (
+          finalPhotoUrl &&
+          (finalPhotoUrl.startsWith("file://") ||
+            finalPhotoUrl.startsWith("content://"))
+        ) {
+          const response = await fetch(finalPhotoUrl);
+          const arrayBuffer = await response.arrayBuffer();
+          const fileExt =
+            finalPhotoUrl.split(".").pop()?.split("?")[0] || "jpg";
+          const filePath = `${userId}/${Date.now()}.${fileExt}`;
+
+          const { error: uploadError } = await supabase.storage
+            .from("report-photos")
+            .upload(filePath, arrayBuffer, {
+              contentType: `image/${fileExt === "png" ? "png" : "jpeg"}`,
+              upsert: false,
+            });
+
+          if (uploadError) {
+            throw new Error(`Gagal upload foto: ${uploadError.message}`);
+          }
+
+          const { data: publicData } = supabase.storage
+            .from("report-photos")
+            .getPublicUrl(filePath);
+          finalPhotoUrl = publicData.publicUrl;
+        }
+
         const { data, error: insertError } = await supabase
           .from("reports")
           .insert({
             ...dbInput,
-            photo_uri: photoUri ?? null,
+            photo_uri: finalPhotoUrl,
             status: "Menunggu",
             user_id: userId,
           })
