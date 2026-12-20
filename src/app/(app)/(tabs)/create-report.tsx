@@ -6,6 +6,7 @@ import {
   hapticWarning,
 } from "@/services/haptics";
 import { useReports } from "@/store/reports-store";
+import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import {
@@ -223,7 +224,11 @@ export default function CreateReportScreen() {
             placeholder="Contoh: Gedung Kuliah"
             style={styles.input}
           />
-          <View style={styles.chipRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
             {CAMPUS_LOCATIONS.map((area) => (
               <Pressable
                 key={area}
@@ -246,7 +251,7 @@ export default function CreateReportScreen() {
                 </Text>
               </Pressable>
             ))}
-          </View>
+          </ScrollView>
 
           <Text style={styles.label}>Titik Lokasi Kampus (opsional)</Text>
           <Pressable
@@ -276,30 +281,32 @@ export default function CreateReportScreen() {
             >
               {locationMessage}
             </Text>
-          ) : (
-            <Text style={styles.locationHint}>
-              Lokasi tidak wajib. Izin diminta hanya saat tombol ini dipilih.
-            </Text>
-          )}
+          ) : null}
 
           <Text style={styles.label}>Lampiran Foto Laporan (opsional)</Text>
-          <View style={styles.photoActionRow}>
-            <Pressable
-              style={[styles.locationButton, styles.photoActionButton]}
-              onPress={() => setCameraOpen(true)}
-              disabled={submitting}
-              accessibilityRole="button"
-            >
-              <Text style={styles.locationButtonText}>Ambil Foto</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.locationButton, styles.photoActionButton]}
-              onPress={handlePickPhoto}
-              disabled={submitting}
-              accessibilityRole="button"
-            >
-              <Text style={styles.locationButtonText}>Pilih File</Text>
-            </Pressable>
+          <View style={styles.uploadBox}>
+            <Ionicons name="camera-outline" size={28} color="#1D61E7" />
+            <Text style={styles.uploadTitle}>Tambah Foto Laporan</Text>
+            <View style={styles.uploadBtnRow}>
+              <Pressable
+                style={styles.uploadPillBtn}
+                onPress={() => setCameraOpen(true)}
+                disabled={submitting}
+                accessibilityRole="button"
+              >
+                <Ionicons name="camera" size={16} color="#FFFFFF" />
+                <Text style={styles.uploadPillText}>Kamera</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.uploadPillBtn, styles.uploadPillOutline]}
+                onPress={handlePickPhoto}
+                disabled={submitting}
+                accessibilityRole="button"
+              >
+                <Ionicons name="images-outline" size={16} color="#1D61E7" />
+                <Text style={styles.uploadPillOutlineText}>Galeri</Text>
+              </Pressable>
+            </View>
           </View>
           {photoUri ? (
             <View style={styles.photoPreviewCard}>
@@ -347,9 +354,6 @@ export default function CreateReportScreen() {
             )}
           </Pressable>
 
-          <Pressable style={styles.cancel} onPress={() => router.back()}>
-            <Text style={styles.cancelText}>Batal dan Kembali</Text>
-          </Pressable>
         </View>
       </ScrollView>
 
@@ -363,17 +367,24 @@ export default function CreateReportScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: "#f1f5f9" },
-  content: { flexGrow: 1, padding: 22 },
-  title: { fontSize: 28, fontWeight: "800", color: "#0f172a" },
-  subtitle: { color: "#64748b", marginTop: 7, marginBottom: 22 },
-  form: { backgroundColor: "#ffffff", borderRadius: 16, padding: 18 },
-  label: { fontSize: 14, fontWeight: "700", color: "#334155", marginTop: 10 },
-  input: {
+  flex: { flex: 1, backgroundColor: "#F4F8FC" },
+  content: { flexGrow: 1, padding: 20, paddingTop: 24, paddingBottom: 100 },
+  title: { fontSize: 26, fontWeight: "800", color: "#0F254A" },
+  subtitle: { color: "#64748B", marginTop: 6, marginBottom: 20 },
+  form: {
+    backgroundColor: "#ffffff",
+    borderRadius: 22,
+    padding: 20,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: 10,
-    padding: 12,
+    borderColor: "#E2E8F0",
+  },
+  label: { fontSize: 14, fontWeight: "700", color: "#0F254A", marginTop: 12 },
+  input: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 14,
+    padding: 13,
     marginTop: 7,
     marginBottom: 8,
     color: "#0f172a",
@@ -381,28 +392,67 @@ const styles = StyleSheet.create({
   },
   locationButton: {
     borderWidth: 1,
-    borderColor: "#93c5fd",
-    backgroundColor: "#eff6ff",
-    borderRadius: 10,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#EFF6FF",
+    borderRadius: 14,
     minHeight: 48,
     padding: 12,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 7,
   },
-  locationButtonText: { color: "#1d4ed8", fontWeight: "700" },
+  locationButtonText: { color: "#1D61E7", fontWeight: "700" },
   coordinatesCard: {
     backgroundColor: "#f8fafc",
     borderRadius: 10,
     padding: 12,
     marginTop: 8,
   },
-  photoActionRow: {
-    flexDirection: "row",
+  uploadBox: {
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#93C5FD",
+    backgroundColor: "#EFF6FF",
+    borderRadius: 16,
+    paddingVertical: 18,
+    paddingHorizontal: 14,
+    alignItems: "center",
+    marginTop: 8,
     gap: 8,
   },
-  photoActionButton: {
-    flex: 1,
+  uploadTitle: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#1E3A8A",
+  },
+  uploadBtnRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
+  },
+  uploadPillBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#1D61E7",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  uploadPillText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  uploadPillOutline: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+  },
+  uploadPillOutlineText: {
+    color: "#1D61E7",
+    fontSize: 13,
+    fontWeight: "700",
   },
   photoPreviewCard: {
     backgroundColor: "#f8fafc",

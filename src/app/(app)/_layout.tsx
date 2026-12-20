@@ -54,21 +54,19 @@ export default function AppLayout() {
   }, []);
 
   return (
-    <Stack>
-      <Stack.Screen
-        name="index"
-        options={{ title: "CampusCare", headerShown: true }}
-      />
-      <Stack.Screen name="weather" options={{ title: "Cuaca Area Kampus" }} />
+    <Stack
+      screenOptions={{
+        animation: "slide_from_right",
+        animationDuration: 200,
+        gestureEnabled: true,
+      }}
+    >
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="detail" options={{ title: "Detail Laporan" }} />
+      <Stack.Screen name="profile" options={{ title: "Profil" }} />
       <Stack.Screen
         name="explore"
-        options={{ title: "Informasi CampusCare" }}
-      />
-      <Stack.Screen name="detail" options={{ title: "Detail Laporan" }} />
-      <Stack.Screen name="create-report" options={{ title: "Buat Laporan" }} />
-      <Stack.Screen
-        name="notification-settings"
-        options={{ title: "Pengaturan Notifikasi & Perangkat" }}
+        options={{ title: "Tentang CampusCare" }}
       />
     </Stack>
   );

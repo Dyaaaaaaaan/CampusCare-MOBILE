@@ -14,9 +14,11 @@ import {
 import { REPORT_STATUSES, ReportStatus, useReports } from "@/store/reports-store";
 import { useAuth } from "@/store/auth-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  Animated,
   Image,
   Modal,
   Pressable,
@@ -38,6 +40,32 @@ export default function DetailScreen() {
     useState<ActiveFollowUpReminder | null>(null);
   const [reminderBusy, setReminderBusy] = useState(false);
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
+
+  const expandAnim = useRef(new Animated.Value(0.88)).current;
+  const opacityAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
+      if (reduceMotion) {
+        expandAnim.setValue(1);
+        opacityAnim.setValue(1);
+        return;
+      }
+      Animated.parallel([
+        Animated.spring(expandAnim, {
+          toValue: 1,
+          friction: 7,
+          tension: 60,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacityAnim, {
+          toValue: 1,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    });
+  }, [expandAnim, opacityAnim]);
 
   const report = reports.find((item) => item.id === id);
   const reportId = report?.id;
@@ -143,7 +171,14 @@ export default function DetailScreen() {
         : "#475569";
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <Animated.View
+      style={{
+        flex: 1,
+        opacity: opacityAnim,
+        transform: [{ scale: expandAnim }],
+      }}
+    >
+      <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.eyebrow}>DETAIL LAPORAN #{report.id.slice(0, 8).toUpperCase()}</Text>
       <Text style={styles.title}>{report.title}</Text>
 
@@ -319,6 +354,7 @@ export default function DetailScreen() {
         </Pressable>
       )}
     </ScrollView>
+    </Animated.View>
   );
 }
 
@@ -331,14 +367,16 @@ const styles = StyleSheet.create({
     padding: 24,
     backgroundColor: "#f1f5f9",
   },
-  eyebrow: { color: "#2563eb", fontWeight: "700", fontSize: 11 },
-  title: { color: "#0f172a", fontSize: 27, fontWeight: "800", marginTop: 10 },
+  eyebrow: { color: "#1D61E7", fontWeight: "700", fontSize: 11 },
+  title: { color: "#0F254A", fontSize: 26, fontWeight: "800", marginTop: 8 },
   card: {
     backgroundColor: "#ffffff",
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 20,
-    marginTop: 24,
-    marginBottom: 20,
+    marginTop: 20,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
   },
   label: { color: "#64748b", fontSize: 13, marginTop: 12 },
   value: { color: "#0f172a", fontSize: 16, fontWeight: "600", marginTop: 5 },
@@ -366,9 +404,9 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   button: {
-    backgroundColor: "#2563eb",
+    backgroundColor: "#1D61E7",
     padding: 15,
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: "center",
   },
   notFoundButton: {
@@ -377,9 +415,11 @@ const styles = StyleSheet.create({
   },
   reminderCard: {
     backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 20,
+    padding: 18,
     marginBottom: 14,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
   },
   reminderTitle: {
     color: "#0f172a",

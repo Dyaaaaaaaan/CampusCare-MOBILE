@@ -4,19 +4,17 @@
     "slug": "ProjectMobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/campuscare-logo.png",
     "scheme": "projectmobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/campuscare-logo.png"
     },
     "android": {
       "package": "com.justhix.ProjectMobile",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#F4F8FC",
+        "foregroundImage": "./assets/images/campuscare-logo.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -29,9 +27,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#F4F8FC",
+          "image": "./assets/images/campuscare-logo.png",
+          "imageWidth": 100
         }
       ],
       "expo-font",
