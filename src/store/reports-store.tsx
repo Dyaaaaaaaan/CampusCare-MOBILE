@@ -1,3 +1,4 @@
+import * as FileSystem from "expo-file-system/legacy";
 import { supabase } from "@/lib/supabase";
 import {
   ensureNotificationPermission,
@@ -242,16 +243,24 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
           (finalPhotoUrl.startsWith("file://") ||
             finalPhotoUrl.startsWith("content://"))
         ) {
-          const response = await fetch(finalPhotoUrl);
-          const arrayBuffer = await response.arrayBuffer();
           const fileExt =
             finalPhotoUrl.split(".").pop()?.split("?")[0] || "jpg";
           const filePath = `${userId}/${Date.now()}.${fileExt}`;
+          const mimeType = `image/${fileExt === "png" ? "png" : "jpeg"}`;
+
+          const base64 = await FileSystem.readAsStringAsync(finalPhotoUrl, {
+            encoding: "base64",
+          });
+          const binaryString = atob(base64);
+          const bytes = new Uint8Array(binaryString.length);
+          for (let i = 0; i < binaryString.length; i++) {
+            bytes[i] = binaryString.charCodeAt(i);
+          }
 
           const { error: uploadError } = await supabase.storage
             .from("report-photos")
-            .upload(filePath, arrayBuffer, {
-              contentType: `image/${fileExt === "png" ? "png" : "jpeg"}`,
+            .upload(filePath, bytes.buffer, {
+              contentType: mimeType,
               upsert: false,
             });
 
