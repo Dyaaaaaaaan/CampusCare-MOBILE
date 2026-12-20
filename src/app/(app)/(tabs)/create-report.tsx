@@ -191,6 +191,14 @@ export default function CreateReportScreen() {
     }
 
     void hapticSuccess();
+    setTitle("");
+    setLocation("");
+    setDescription("");
+    setCoordinates(null);
+    setLocationMessage("");
+    setDetectedAddress(null);
+    setPhotoUri(null);
+    setPhotoName(null);
     router.replace("/"); // router.replace()
   }
 
