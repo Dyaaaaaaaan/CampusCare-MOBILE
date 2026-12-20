@@ -2,7 +2,10 @@ import {
   AndroidImportance,
   AndroidNotificationPriority,
   SchedulableTriggerInputTypes,
+  cancelAllScheduledNotificationsAsync,
   cancelScheduledNotificationAsync,
+  dismissAllNotificationsAsync,
+  getAllScheduledNotificationsAsync,
   getPermissionsAsync,
   requestPermissionsAsync,
   scheduleNotificationAsync,
@@ -10,6 +13,18 @@ import {
   setNotificationHandler,
 } from "expo-notifications";
 import { Platform } from "react-native";
+
+export const FOLLOW_UP_PRESETS = [
+  { label: "10 Detik (Demo)", seconds: 10 },
+  { label: "1 Jam", seconds: 3600 },
+  { label: "1 Hari", seconds: 86400 },
+  { label: "3 Hari", seconds: 259200 },
+] as const;
+
+export type ActiveFollowUpReminder = {
+  id: string;
+  durationLabel: string;
+};
 
 const REPORT_CHANNEL_ID = "report-updates-v2";
 let channelReady = false;
@@ -140,6 +155,7 @@ export async function scheduleReportFollowUpReminder(
   reportId: string,
   title: string,
   seconds = 10,
+  durationLabel?: string,
 ): Promise<string | null> {
   if (!(await hasNotificationPermission(true))) return null;
 
@@ -148,7 +164,12 @@ export async function scheduleReportFollowUpReminder(
       content: {
         title: "Pengingat Tindak Lanjut CampusCare",
         body: `Cek kembali perkembangan laporan “${title}”.`,
-        data: { reportId, screen: "/detail" },
+        data: {
+          reportId,
+          screen: "/detail",
+          reminderType: "follow-up",
+          durationLabel: durationLabel ?? `${seconds} detik`,
+        },
         sound: "default",
         priority: AndroidNotificationPriority.HIGH,
       },
@@ -159,6 +180,30 @@ export async function scheduleReportFollowUpReminder(
     });
   } catch (error) {
     console.warn("Failed to schedule report follow-up reminder:", error);
+    return null;
+  }
+}
+
+export async function getScheduledFollowUpReminder(
+  reportId: string,
+): Promise<ActiveFollowUpReminder | null> {
+  if (Platform.OS === "web") return null;
+
+  try {
+    const scheduled = await getAllScheduledNotificationsAsync();
+    const match = scheduled.find(
+      (item) =>
+        item.content.data?.reminderType === "follow-up" &&
+        item.content.data?.reportId === reportId,
+    );
+    if (!match) return null;
+
+    return {
+      id: match.identifier,
+      durationLabel: String(match.content.data?.durationLabel ?? "Aktif"),
+    };
+  } catch (error) {
+    console.warn("Failed to load scheduled follow-up reminder:", error);
     return null;
   }
 }
@@ -179,7 +224,10 @@ export async function scheduleDailyCampusReminder(): Promise<string | null> {
       content: {
         title: "CampusCare: Pengingat Harian",
         body: "Cek pembaruan laporan fasilitas kampus hari ini.",
-        data: { screen: "/explore" },
+        data: {
+          screen: "/notification-settings",
+          reminderType: "daily-campus",
+        },
         sound: "default",
         priority: AndroidNotificationPriority.HIGH,
       },
@@ -192,5 +240,76 @@ export async function scheduleDailyCampusReminder(): Promise<string | null> {
   } catch (error) {
     console.warn("Failed to schedule daily campus reminder:", error);
     return null;
+  }
+}
+
+export async function getScheduledDailyReminder(): Promise<string | null> {
+  if (Platform.OS === "web") return null;
+
+  try {
+    const scheduled = await getAllScheduledNotificationsAsync();
+    const match = scheduled.find(
+      (item) => item.content.data?.reminderType === "daily-campus",
+    );
+    return match?.identifier ?? null;
+  } catch (error) {
+    console.warn("Failed to load daily campus reminder:", error);
+    return null;
+  }
+}
+
+export async function triggerInstantTestNotification(): Promise<string | null> {
+  if (!(await hasNotificationPermission(true))) return null;
+
+  try {
+    return await scheduleNotificationAsync({
+      content: {
+        title: "CampusCare: Notifikasi Instan",
+        body: "Notifikasi lokal berhasil ditampilkan pada perangkat ini.",
+        data: { screen: "/notification-settings", source: "instant" },
+        sound: "default",
+        priority: AndroidNotificationPriority.HIGH,
+      },
+      trigger: null,
+    });
+  } catch (error) {
+    console.warn("Failed to trigger instant notification:", error);
+    return null;
+  }
+}
+
+export async function scheduleDelayedTestNotification(
+  seconds = 5,
+): Promise<string | null> {
+  if (!(await hasNotificationPermission(true))) return null;
+
+  try {
+    return await scheduleNotificationAsync({
+      content: {
+        title: `CampusCare: Pengingat ${seconds} Detik`,
+        body: `Pengingat uji coba berhasil muncul setelah ${seconds} detik.`,
+        data: { screen: "/notification-settings", source: "delayed-test" },
+        sound: "default",
+        priority: AndroidNotificationPriority.HIGH,
+      },
+      trigger: {
+        type: SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds,
+      },
+    });
+  } catch (error) {
+    console.warn("Failed to schedule delayed test notification:", error);
+    return null;
+  }
+}
+
+export async function clearAllCampusNotifications(): Promise<void> {
+  if (Platform.OS === "web") return;
+
+  try {
+    await cancelAllScheduledNotificationsAsync();
+    await dismissAllNotificationsAsync();
+  } catch (error) {
+    console.warn("Failed to clear notifications:", error);
   }
 }

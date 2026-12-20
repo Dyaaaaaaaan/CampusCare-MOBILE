@@ -1,8 +1,39 @@
-import Constants from "expo-constants";
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { AndroidImportance } from "expo-notifications";
+import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+
+const PUSH_TOKEN_KEY = "campuscare_expo_push_token";
+const isWeb = Platform.OS === "web";
+const hasLocalStorage = () =>
+  typeof window !== "undefined" && !!window.localStorage;
+
+export async function savePushToken(token: string): Promise<void> {
+  if (isWeb) {
+    if (hasLocalStorage()) window.localStorage.setItem(PUSH_TOKEN_KEY, token);
+    return;
+  }
+  await SecureStore.setItemAsync(PUSH_TOKEN_KEY, token);
+}
+
+export async function loadSavedPushToken(): Promise<string | null> {
+  if (isWeb) {
+    return hasLocalStorage()
+      ? window.localStorage.getItem(PUSH_TOKEN_KEY)
+      : null;
+  }
+  return SecureStore.getItemAsync(PUSH_TOKEN_KEY);
+}
+
+export async function deleteSavedPushToken(): Promise<void> {
+  if (isWeb) {
+    if (hasLocalStorage()) window.localStorage.removeItem(PUSH_TOKEN_KEY);
+    return;
+  }
+  await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY);
+}
 
 export interface PushRegistrationResult {
   token: string | null;
@@ -24,22 +55,49 @@ export async function registerForPushNotificationsAsync(): Promise<PushRegistrat
     };
   }
 
-  if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("default", {
-      name: "CampusCare Notifications",
-      importance: AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: "#2563eb",
-      sound: "default",
-    });
+  if (
+    Platform.OS === "android" &&
+    Constants.executionEnvironment === ExecutionEnvironment.StoreClient
+  ) {
+    return {
+      token: null,
+      status:
+        "Remote Push Token tidak didukung di Expo Go Android (mulai SDK 53+). Gunakan Development Build untuk Remote Push; Notifikasi Lokal & Pengingat Harian tetap bisa digunakan di Expo Go.",
+    };
   }
 
-  const { status: existingStatus } = await Notifications.getPermissionsAsync();
-  let finalStatus = existingStatus;
+  if (Platform.OS === "android") {
+    try {
+      await Notifications.setNotificationChannelAsync("default", {
+        name: "CampusCare Notifications",
+        importance: AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: "#2563eb",
+        sound: "default",
+      });
+    } catch {
+      // Abaikan jika pembuatan channel ditolak oleh runtime Android tertentu.
+    }
+  }
 
-  if (existingStatus !== "granted") {
-    const { status } = await Notifications.requestPermissionsAsync();
-    finalStatus = status;
+  let finalStatus: Notifications.PermissionStatus;
+  try {
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    finalStatus = existingStatus;
+
+    if (existingStatus !== "granted") {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Gagal memeriksa izin notifikasi.";
+    return {
+      token: null,
+      status: `Gagal memeriksa izin notifikasi: ${message}`,
+    };
   }
 
   if (finalStatus !== "granted") {
@@ -58,9 +116,12 @@ export async function registerForPushNotificationsAsync(): Promise<PushRegistrat
       projectId ? { projectId } : undefined,
     );
 
+    await savePushToken(pushTokenData.data);
+
     return {
       token: pushTokenData.data,
-      status: "Perangkat berhasil terdaftar untuk Remote Push Notification.",
+      status:
+        "Perangkat berhasil terdaftar dan token disimpan di SecureStore.",
     };
   } catch (error) {
     const message =
@@ -85,7 +146,7 @@ export async function sendTestRemotePush(token: string): Promise<void> {
       sound: "default",
       title: "CampusCare Remote Push",
       body: "Notifikasi remote berhasil dikirim melalui Expo Push Service!",
-      data: { screen: "/push", source: "expo-push-api" },
+      data: { screen: "/notification-settings", source: "expo-push-api" },
     }),
   });
 

@@ -5,14 +5,26 @@ import {
   hapticSuccess,
 } from "@/services/haptics";
 import {
+  ActiveFollowUpReminder,
+  FOLLOW_UP_PRESETS,
   cancelReportReminder,
+  getScheduledFollowUpReminder,
   scheduleReportFollowUpReminder,
 } from "@/services/report-notifications";
 import { REPORT_STATUSES, ReportStatus, useReports } from "@/store/reports-store";
 import { useAuth } from "@/store/auth-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 export default function DetailScreen() {
   const router = useRouter();
@@ -21,11 +33,30 @@ export default function DetailScreen() {
   const { reports, updateStatus, deleteReport } = useReports();
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [reminderId, setReminderId] = useState<string | null>(null);
+  const [selectedPresetIndex, setSelectedPresetIndex] = useState(0);
+  const [activeReminder, setActiveReminder] =
+    useState<ActiveFollowUpReminder | null>(null);
+  const [reminderBusy, setReminderBusy] = useState(false);
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
 
   const report = reports.find((item) => item.id === id);
+  const reportId = report?.id;
   const canManageStatus = user?.app_metadata?.role === "admin";
+
+  useEffect(() => {
+    if (!reportId) return;
+
+    let cancelled = false;
+    void getScheduledFollowUpReminder(reportId).then((reminder) => {
+      if (!cancelled) {
+        setActiveReminder(reminder);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reportId]);
 
   async function handleStatus(status: ReportStatus) {
     if (!report || report.status === status) return;
@@ -54,24 +85,42 @@ export default function DetailScreen() {
     router.back();
   }
 
-  async function handleToggleReminder() {
-    if (!report) return;
+  async function handleScheduleReminder() {
+    if (!report || reminderBusy) return;
+    const preset = FOLLOW_UP_PRESETS[selectedPresetIndex];
+    setReminderBusy(true);
     void hapticSelection();
-    if (reminderId) {
-      await cancelReportReminder(reminderId);
-      setReminderId(null);
-      return;
+    try {
+      const scheduledId = await scheduleReportFollowUpReminder(
+        report.id,
+        report.title,
+        preset.seconds,
+        preset.label,
+      );
+      if (scheduledId) {
+        setActiveReminder({
+          id: scheduledId,
+          durationLabel: preset.label,
+        });
+        void hapticSuccess();
+      } else {
+        void hapticError();
+      }
+    } finally {
+      setReminderBusy(false);
     }
-    const scheduledId = await scheduleReportFollowUpReminder(
-      report.id,
-      report.title,
-      10,
-    );
-    if (scheduledId) {
-      setReminderId(scheduledId);
+  }
+
+  async function handleCancelReminder() {
+    if (!activeReminder || reminderBusy) return;
+    setReminderBusy(true);
+    void hapticSelection();
+    try {
+      await cancelReportReminder(activeReminder.id);
+      setActiveReminder(null);
       void hapticSuccess();
-    } else {
-      void hapticError();
+    } finally {
+      setReminderBusy(false);
     }
   }
 
@@ -79,21 +128,7 @@ export default function DetailScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.title}>Laporan tidak ditemukan</Text>
-        <Pressable
-        style={[
-          styles.button,
-          { backgroundColor: reminderId ? "#d97706" : "#0f766e", marginBottom: 10 },
-        ]}
-        onPress={handleToggleReminder}
-      >
-        <Text style={styles.buttonText}>
-          {reminderId
-            ? "Batalkan Pengingat Tindak Lanjut"
-            : "Ingatkan Saya 10 Detik Lagi"}
-        </Text>
-      </Pressable>
-
-      <Pressable style={styles.button} onPress={() => router.back()}>
+        <Pressable style={[styles.button, styles.notFoundButton]} onPress={() => router.back()}>
           <Text style={styles.buttonText}>Kembali</Text>
         </Pressable>
       </View>
@@ -184,19 +219,80 @@ export default function DetailScreen() {
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      <Pressable
-        style={[
-          styles.button,
-          { backgroundColor: reminderId ? "#d97706" : "#0f766e", marginBottom: 10 },
-        ]}
-        onPress={handleToggleReminder}
-      >
-        <Text style={styles.buttonText}>
-          {reminderId
-            ? "Batalkan Pengingat Tindak Lanjut"
-            : "Ingatkan Saya 10 Detik Lagi"}
-        </Text>
-      </Pressable>
+      <View style={styles.reminderCard}>
+        <Text style={styles.reminderTitle}>Pengingat Tindak Lanjut</Text>
+        {activeReminder ? (
+          <>
+            <View style={styles.reminderActiveBadge}>
+              <Text style={styles.reminderActiveText}>
+                Pengingat aktif: {activeReminder.durationLabel}
+              </Text>
+            </View>
+            <Pressable
+              style={[
+                styles.button,
+                styles.cancelReminderButton,
+                reminderBusy && styles.disabledButton,
+              ]}
+              onPress={handleCancelReminder}
+              disabled={reminderBusy}
+            >
+              {reminderBusy ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <Text style={styles.buttonText}>Batalkan Pengingat</Text>
+              )}
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Text style={styles.reminderHint}>
+              Pilih durasi pengingat untuk mengecek kembali perkembangan laporan
+              ini.
+            </Text>
+            <View style={styles.presetRow}>
+              {FOLLOW_UP_PRESETS.map((preset, index) => (
+                <Pressable
+                  key={preset.label}
+                  style={[
+                    styles.presetChip,
+                    selectedPresetIndex === index && styles.presetChipActive,
+                  ]}
+                  onPress={() => {
+                    void hapticSelection();
+                    setSelectedPresetIndex(index);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.presetChipText,
+                      selectedPresetIndex === index &&
+                        styles.presetChipTextActive,
+                    ]}
+                  >
+                    {preset.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Pressable
+              style={[
+                styles.button,
+                styles.scheduleReminderButton,
+                reminderBusy && styles.disabledButton,
+              ]}
+              onPress={handleScheduleReminder}
+              disabled={reminderBusy}
+            >
+              {reminderBusy ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <Text style={styles.buttonText}>Jadwalkan Pengingat</Text>
+              )}
+            </Pressable>
+          </>
+        )}
+      </View>
 
       <Pressable style={styles.button} onPress={() => router.back()}>
         <Text style={styles.buttonText}>‹ Kembali</Text>
@@ -274,6 +370,77 @@ const styles = StyleSheet.create({
     padding: 15,
     borderRadius: 12,
     alignItems: "center",
+  },
+  notFoundButton: {
+    marginTop: 18,
+    minWidth: 160,
+  },
+  reminderCard: {
+    backgroundColor: "#ffffff",
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 14,
+  },
+  reminderTitle: {
+    color: "#0f172a",
+    fontSize: 16,
+    fontWeight: "700",
+    marginBottom: 8,
+  },
+  reminderHint: {
+    color: "#64748b",
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 12,
+  },
+  presetRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 14,
+  },
+  presetChip: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 999,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    backgroundColor: "#ffffff",
+  },
+  presetChipActive: {
+    backgroundColor: "#ccfbf1",
+    borderColor: "#0f766e",
+  },
+  presetChipText: {
+    color: "#475569",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  presetChipTextActive: {
+    color: "#0f766e",
+    fontWeight: "700",
+  },
+  reminderActiveBadge: {
+    backgroundColor: "#fef3c7",
+    borderColor: "#f59e0b",
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 12,
+  },
+  reminderActiveText: {
+    color: "#92400e",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  scheduleReminderButton: {
+    backgroundColor: "#0f766e",
+  },
+  cancelReminderButton: {
+    backgroundColor: "#d97706",
+  },
+  disabledButton: {
+    opacity: 0.7,
   },
   buttonText: { color: "#ffffff", fontWeight: "700" },
   sectionLabel: { color: "#334155", fontWeight: "700", marginBottom: 10 },

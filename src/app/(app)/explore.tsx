@@ -1,10 +1,11 @@
 import {
   cancelReportReminder,
+  getScheduledDailyReminder,
   scheduleDailyCampusReminder,
 } from "@/services/report-notifications";
 import { useReports } from "@/store/reports-store";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -19,6 +20,16 @@ export default function ExploreScreen() {
   const { reports } = useReports();
   const [dailyReminderId, setDailyReminderId] = useState<string | null>(null);
   const lastUpdated = new Date().toLocaleString("id-ID");
+
+  useEffect(() => {
+    let active = true;
+    void getScheduledDailyReminder().then((id) => {
+      if (active) setDailyReminderId(id);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleToggleDailyReminder(enabled: boolean) {
     if (enabled) {

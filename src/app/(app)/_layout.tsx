@@ -66,9 +66,10 @@ export default function AppLayout() {
       />
       <Stack.Screen name="detail" options={{ title: "Detail Laporan" }} />
       <Stack.Screen name="create-report" options={{ title: "Buat Laporan" }} />
-      <Stack.Screen name="vault" options={{ title: "Encrypted Vault" }} />
-      <Stack.Screen name="local" options={{ title: "Local & Scheduled" }} />
-      <Stack.Screen name="push" options={{ title: "Remote Push & Token" }} />
+      <Stack.Screen
+        name="notification-settings"
+        options={{ title: "Pengaturan Notifikasi & Perangkat" }}
+      />
     </Stack>
   );
 }

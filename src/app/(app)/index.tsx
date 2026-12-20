@@ -9,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 
@@ -172,23 +171,15 @@ export default function HomeScreen() {
         <Text style={styles.secondaryButtonText}>Informasi Cuaca Kampus</Text>
       </Pressable>
 
-      {/* TOMBOL DEMO SECURESTORE */}
+      {/* TOMBOL PENGATURAN NOTIFIKASI & PERANGKAT */}
 
       <Pressable
         style={styles.secondaryButton}
-        onPress={() => router.push("/vault")}
+        onPress={() => router.push("/notification-settings")}
       >
         <Text style={styles.secondaryButtonText}>
-          Brankas Token (SecureStore)
+          Pengaturan Notifikasi & Perangkat
         </Text>
-      </Pressable>
-
-      {/*TOMBOL DEMO CAMERA */}
-      <Pressable
-        style={styles.secondaryButton}
-        onPress={() => router.push("/camera")}
-      >
-        <Text style={styles.secondaryButtonText}>Demo Camera</Text>
       </Pressable>
 
       {/* TOMBOL INFORMASI APLIKASI */}
@@ -199,14 +190,6 @@ export default function HomeScreen() {
       >
         <Text style={styles.secondaryButtonText}>Informasi Aplikasi</Text>
       </Pressable>
-
-      <TouchableOpacity onPress={() => router.push("/local")}>
-        <Text>Local & Scheduled Notifications</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity onPress={() => router.push("/push")}>
-        <Text>Remote Push & Token</Text>
-      </TouchableOpacity>
     </ScrollView>
   );
 }

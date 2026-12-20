@@ -1,5 +1,7 @@
+import ReportCameraModal from "@/components/report-camera-modal";
 import {
   hapticError,
+  hapticSelection,
   hapticSuccess,
   hapticWarning,
 } from "@/services/haptics";
@@ -16,6 +18,7 @@ import {
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -25,6 +28,24 @@ import {
   TextInput,
   View,
 } from "react-native";
+
+const CAMPUS_LOCATIONS = [
+  "GKB 1",
+  "GKB 2",
+  "GKB 3",
+  "GKB 4",
+  "GKB 5",
+  "Aula GKB 3",
+  "Aula GKB 4",
+  "Aula GKB 5",
+  "Dome",
+  "SC",
+  "Parkiran",
+  "ITC",
+  "Perpustakaan",
+  "Lab Informatika",
+  "Masjid",
+];
 
 export default function CreateReportScreen() {
   const router = useRouter();
@@ -42,6 +63,7 @@ export default function CreateReportScreen() {
   const [detectedAddress, setDetectedAddress] = useState<string | null>(null);
   const [photoName, setPhotoName] = useState<string | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   async function handlePickPhoto() {
     const result = await DocumentPicker.getDocumentAsync({
@@ -51,6 +73,19 @@ export default function CreateReportScreen() {
     if (result.canceled || !result.assets?.[0]) return;
     setPhotoName(result.assets[0].name);
     setPhotoUri(result.assets[0].uri);
+    void hapticSuccess();
+  }
+
+  function handleCameraCapture(uri: string) {
+    setPhotoUri(uri);
+    setPhotoName("Foto Kamera");
+    void hapticSuccess();
+  }
+
+  function handleClearPhoto() {
+    setPhotoUri(null);
+    setPhotoName(null);
+    void hapticSelection();
   }
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -189,27 +224,28 @@ export default function CreateReportScreen() {
             style={styles.input}
           />
           <View style={styles.chipRow}>
-            {["GKB 1", "GKB 2", "Perpustakaan", "Lab Informatika", "Masjid"].map(
-              (area) => (
-                <Pressable
-                  key={area}
+            {CAMPUS_LOCATIONS.map((area) => (
+              <Pressable
+                key={area}
+                style={[
+                  styles.areaChip,
+                  location === area && styles.areaChipActive,
+                ]}
+                onPress={() => {
+                  void hapticSelection();
+                  setLocation(area);
+                }}
+              >
+                <Text
                   style={[
-                    styles.areaChip,
-                    location === area && styles.areaChipActive,
+                    styles.areaChipText,
+                    location === area && styles.areaChipTextActive,
                   ]}
-                  onPress={() => setLocation(area)}
                 >
-                  <Text
-                    style={[
-                      styles.areaChipText,
-                      location === area && styles.areaChipTextActive,
-                    ]}
-                  >
-                    {area}
-                  </Text>
-                </Pressable>
-              ),
-            )}
+                  {area}
+                </Text>
+              </Pressable>
+            ))}
           </View>
 
           <Text style={styles.label}>Titik Lokasi Kampus (opsional)</Text>
@@ -247,19 +283,43 @@ export default function CreateReportScreen() {
           )}
 
           <Text style={styles.label}>Lampiran Foto Laporan (opsional)</Text>
-          <Pressable
-            style={styles.locationButton}
-            onPress={handlePickPhoto}
-            disabled={submitting}
-            accessibilityRole="button"
-          >
-            <Text style={styles.locationButtonText}>
-              {photoName ? "Ganti Foto Laporan" : "Pilih Foto dari Perangkat"}
-            </Text>
-          </Pressable>
+          <View style={styles.photoActionRow}>
+            <Pressable
+              style={[styles.locationButton, styles.photoActionButton]}
+              onPress={() => setCameraOpen(true)}
+              disabled={submitting}
+              accessibilityRole="button"
+            >
+              <Text style={styles.locationButtonText}>Ambil Foto</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.locationButton, styles.photoActionButton]}
+              onPress={handlePickPhoto}
+              disabled={submitting}
+              accessibilityRole="button"
+            >
+              <Text style={styles.locationButtonText}>Pilih File</Text>
+            </Pressable>
+          </View>
           {photoUri ? (
-            <View style={styles.coordinatesCard}>
-              <Text style={styles.coordinatesText}>Foto: {photoName}</Text>
+            <View style={styles.photoPreviewCard}>
+              <Image
+                source={{ uri: photoUri }}
+                style={styles.photoPreview}
+                resizeMode="cover"
+              />
+              <View style={styles.photoPreviewMeta}>
+                <Text style={styles.coordinatesText} numberOfLines={1}>
+                  {photoName ?? "Foto laporan"}
+                </Text>
+                <Pressable
+                  style={styles.clearPhotoButton}
+                  onPress={handleClearPhoto}
+                  disabled={submitting}
+                >
+                  <Text style={styles.clearPhotoText}>Hapus Foto</Text>
+                </Pressable>
+              </View>
             </View>
           ) : null}
 
@@ -292,6 +352,12 @@ export default function CreateReportScreen() {
           </Pressable>
         </View>
       </ScrollView>
+
+      <ReportCameraModal
+        visible={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={handleCameraCapture}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -331,7 +397,48 @@ const styles = StyleSheet.create({
     padding: 12,
     marginTop: 8,
   },
-  coordinatesText: { color: "#0f172a", fontSize: 13, lineHeight: 20 },
+  photoActionRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  photoActionButton: {
+    flex: 1,
+  },
+  photoPreviewCard: {
+    backgroundColor: "#f8fafc",
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  photoPreview: {
+    width: "100%",
+    height: 160,
+    borderRadius: 8,
+    backgroundColor: "#e2e8f0",
+  },
+  photoPreviewMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 8,
+    gap: 10,
+  },
+  clearPhotoButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    backgroundColor: "#fef2f2",
+  },
+  clearPhotoText: {
+    color: "#dc2626",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  coordinatesText: { color: "#0f172a", fontSize: 13, lineHeight: 20, flex: 1 },
   locationHint: { color: "#64748b", fontSize: 12, lineHeight: 18, marginTop: 7 },
   locationSuccess: { color: "#15803d", fontSize: 12, lineHeight: 18, marginTop: 7 },
   chipRow: {

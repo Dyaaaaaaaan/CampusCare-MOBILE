@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.justhix.ProjectMobile",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -43,6 +44,12 @@
       ],
       "expo-notifications",
       "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Izinkan CampusCare menggunakan kamera untuk mengambil foto laporan."
+        }
+      ],
       "expo-status-bar",
       "expo-web-browser"
     ],
