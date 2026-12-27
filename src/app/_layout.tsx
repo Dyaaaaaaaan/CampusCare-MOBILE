@@ -2,7 +2,6 @@ import { AuthProvider, useAuth } from "@/store/auth-context";
 import NotificationObserver from "@/components/notification-observer";
 import { ReportProvider } from "@/store/reports-store";
 import {
-  DarkTheme,
   DefaultTheme,
   Stack,
   ThemeProvider,
@@ -10,13 +9,7 @@ import {
   useSegments,
 } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Animated,
-  StyleSheet,
-  useColorScheme,
-  View,
-} from "react-native";
+import { Animated, StyleSheet, View } from "react-native";
 
 // Navigation guard: memeriksa route aktif lewat useSegments()
 // lalu mengarahkan user sesuai status autentikasi.
@@ -71,8 +64,8 @@ function RootNavigator() {
       // RULE 2 & 4: belum login / sudah logout -> ke halaman login.
       router.replace("/login");
     } else if (user && inAuthGroup) {
-      // RULE 3: sudah login tapi masih di halaman login -> ke aplikasi.
-      router.replace("/");
+      // RULE 3: sudah login tapi masih di halaman login -> selalu ke tab Beranda.
+      router.replace("/(app)/(tabs)");
     }
   }, [user, isLoading, segments, router]);
 
@@ -125,8 +118,6 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-
   return (
     <ThemeProvider value={DefaultTheme}>
       <AuthProvider>

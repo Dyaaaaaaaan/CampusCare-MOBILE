@@ -23,7 +23,10 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
-      ]
+      ],
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "web": {
       "output": "static",
@@ -69,9 +72,12 @@
         }
       },
       "eas": {
-        "projectId": "b39fb665-316e-4394-86c0-dad8164747c5"
+        "projectId": "b8c5b593-8ae2-471c-b8c0-4be2d7972391"
       }
     },
-    "owner": "justhix"
+    "owner": "andra666",
+    "updates": {
+      "url": "https://u.expo.dev/b8c5b593-8ae2-471c-b8c0-4be2d7972391"
+    }
   }
 }

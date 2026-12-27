@@ -52,6 +52,8 @@ export default function DetailScreen() {
   const report = reports.find((item) => item.id === id);
   const reportId = report?.id;
   const canManageStatus = user?.app_metadata?.role === "admin";
+  const canDelete = Boolean(user?.id && report && report.user_id === user.id);
+  const canManageDeadline = canManageStatus || canDelete;
   const deadlineInfo = report
     ? getDeadlineInfo(report.deadline_at, report.status)
     : null;
@@ -124,7 +126,7 @@ export default function DetailScreen() {
   }
 
   async function handleDelete() {
-    if (!report) return;
+    if (!report || !canDelete) return;
     setError("");
     const failure = await deleteReport(report); // DELETE
     if (failure) {
@@ -173,7 +175,11 @@ export default function DetailScreen() {
         void hapticError();
         return;
       }
-      setDeadlineSuccess("Deadline berhasil disimpan dan dikirim ke user.");
+      setDeadlineSuccess(
+        canManageStatus
+          ? "Deadline berhasil disimpan dan dikirim ke user."
+          : "Deadline berhasil disimpan.",
+      );
       void hapticSuccess();
     } finally {
       setDeadlineBusy(false);
@@ -352,13 +358,13 @@ export default function DetailScreen() {
                   { color: deadlineInfo.textColor },
                 ]}
               >
-                Catatan admin: {report.deadline_note}
+                Catatan: {report.deadline_note}
               </Text>
             ) : null}
           </View>
         ) : (
           <Text style={styles.deadlineEmptyText}>
-            Belum ditentukan oleh admin.
+            Belum ada tenggat waktu.
           </Text>
         )}
       </View>
@@ -384,13 +390,25 @@ export default function DetailScreen() {
               </Pressable>
             ))}
           </View>
+        </>
+      ) : (
+        <Text style={styles.adminNote}>
+          Status laporan diperbarui oleh admin melalui CampusCare.
+        </Text>
+      )}
 
-          <View style={styles.deadlineAdminCard}>
-            <Text style={styles.reminderTitle}>Atur Deadline Kustom</Text>
-            <Text style={styles.reminderHint}>
-              Tentukan tenggat waktu penyelesaian untuk user. Perubahan akan
-              langsung dikirim secara realtime.
-            </Text>
+      {canManageDeadline ? (
+        <View style={styles.deadlineAdminCard}>
+          <Text style={styles.reminderTitle}>
+            {canManageStatus
+              ? "Atur Deadline Kustom"
+              : "Atur Target Deadline Perbaikan"}
+          </Text>
+          <Text style={styles.reminderHint}>
+            {canManageStatus
+              ? "Tentukan tenggat waktu penyelesaian untuk user. Perubahan akan langsung dikirim secara realtime."
+              : "Tentukan tenggat waktu agar pihak kampus dapat memprioritaskan perbaikan laporan ini."}
+          </Text>
 
             <View style={styles.presetRow}>
               {DEADLINE_PRESETS.map((preset) => (
@@ -437,7 +455,11 @@ export default function DetailScreen() {
               </View>
             </View>
 
-            <Text style={styles.inputLabel}>Catatan untuk user (opsional)</Text>
+            <Text style={styles.inputLabel}>
+              {canManageStatus
+                ? "Catatan untuk user (opsional)"
+                : "Catatan tenggat waktu (opsional)"}
+            </Text>
             <TextInput
               style={[styles.textInput, styles.noteInput]}
               value={deadlineNoteInput}
@@ -488,12 +510,7 @@ export default function DetailScreen() {
               ) : null}
             </View>
           </View>
-        </>
-      ) : (
-        <Text style={styles.adminNote}>
-          Status dan deadline laporan diperbarui oleh admin melalui CampusCare.
-        </Text>
-      )}
+      ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -576,26 +593,28 @@ export default function DetailScreen() {
         <Text style={styles.buttonText}>‹ Kembali</Text>
       </Pressable>
 
-      {confirmDelete ? (
-        <View style={styles.confirmRow}>
-          <Pressable style={styles.danger} onPress={handleDelete}>
-            <Text style={styles.buttonText}>Ya, hapus</Text>
+      {canDelete ? (
+        confirmDelete ? (
+          <View style={styles.confirmRow}>
+            <Pressable style={styles.danger} onPress={handleDelete}>
+              <Text style={styles.buttonText}>Ya, hapus</Text>
+            </Pressable>
+            <Pressable style={styles.cancel} onPress={() => setConfirmDelete(false)}>
+              <Text style={styles.cancelText}>Batal</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            style={styles.deleteLink}
+            onPress={() => {
+              void hapticImpactMedium();
+              setConfirmDelete(true);
+            }}
+          >
+            <Text style={styles.deleteText}>Hapus Laporan</Text>
           </Pressable>
-          <Pressable style={styles.cancel} onPress={() => setConfirmDelete(false)}>
-            <Text style={styles.cancelText}>Batal</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Pressable
-          style={styles.deleteLink}
-          onPress={() => {
-            void hapticImpactMedium();
-            setConfirmDelete(true);
-          }}
-        >
-          <Text style={styles.deleteText}>Hapus Laporan</Text>
-        </Pressable>
-      )}
+        )
+      ) : null}
     </ScrollView>
     </Animated.View>
   );

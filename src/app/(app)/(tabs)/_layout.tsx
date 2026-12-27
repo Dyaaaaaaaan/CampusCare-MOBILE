@@ -1,6 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 
+export const unstable_settings = {
+  initialRouteName: "index",
+};
+
 export default function TabsLayout() {
   return (
     <Tabs
@@ -42,7 +46,7 @@ export default function TabsLayout() {
             <Ionicons
               name={focused ? "home" : "home-outline"}
               size={22}
-              color={color}
+              color={typeof color === "string" ? color : "#64748B"}
             />
           ),
         }}
@@ -56,7 +60,7 @@ export default function TabsLayout() {
             <Ionicons
               name={focused ? "document-text" : "document-text-outline"}
               size={22}
-              color={color}
+              color={typeof color === "string" ? color : "#64748B"}
             />
           ),
         }}
@@ -70,7 +74,7 @@ export default function TabsLayout() {
             <Ionicons
               name={focused ? "partly-sunny" : "partly-sunny-outline"}
               size={22}
-              color={color}
+              color={typeof color === "string" ? color : "#64748B"}
             />
           ),
         }}
@@ -84,7 +88,7 @@ export default function TabsLayout() {
             <Ionicons
               name={focused ? "notifications" : "notifications-outline"}
               size={22}
-              color={color}
+              color={typeof color === "string" ? color : "#64748B"}
             />
           ),
         }}

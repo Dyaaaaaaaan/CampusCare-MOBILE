@@ -40,7 +40,12 @@ export interface Report {
 }
 
 export type NewReport = Pick<Report, "title" | "location" | "description"> &
-  Partial<Pick<Report, "latitude" | "longitude" | "photoUri">>;
+  Partial<
+    Pick<
+      Report,
+      "latitude" | "longitude" | "photoUri" | "deadline_at" | "deadline_note"
+    >
+  >;
 
 // Semua aksi tulis mengembalikan pesan error (string) atau null jika sukses.
 interface ReportsContextType {
@@ -266,11 +271,17 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       if (!userId) return "Anda belum masuk.";
 
       const { photoUri, ...dbInput } = input;
+      const normalizedDeadlineAt = dbInput.deadline_at ?? null;
+      const normalizedDeadlineNote = normalizedDeadlineAt
+        ? dbInput.deadline_note?.trim() || null
+        : null;
       const tempId = `temp-${Date.now()}`;
       const optimistic: Report = {
         id: tempId,
         user_id: userId,
         ...dbInput,
+        deadline_at: normalizedDeadlineAt,
+        deadline_note: normalizedDeadlineNote,
         status: "Menunggu",
         created_at: new Date().toISOString(),
         latitude: dbInput.latitude ?? null,
@@ -325,6 +336,8 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
           .from("reports")
           .insert({
             ...dbInput,
+            deadline_at: normalizedDeadlineAt,
+            deadline_note: normalizedDeadlineNote,
             photo_uri: finalPhotoUrl,
             status: "Menunggu",
             user_id: userId,
@@ -345,6 +358,7 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
         );
         knownStatuses.current.delete(tempId);
         knownStatuses.current.set(data.id, data.status as ReportStatus);
+        knownDeadlines.current.set(data.id, data.deadline_at ?? null);
         void notifyReportCreated(data.id, data.title);
         return null;
       } catch (caught) {
@@ -398,14 +412,17 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
     [isAdmin],
   );
 
-  // UPDATE DEADLINE + Optimistic UI (khusus admin).
+  // UPDATE DEADLINE + Optimistic UI (admin atau pemilik laporan).
   const updateDeadline = useCallback(
     async (
       report: Report,
       deadlineAt: string | null,
       deadlineNote?: string | null,
     ): Promise<string | null> => {
-      if (!isAdmin) return "Hanya admin yang dapat mengatur deadline laporan.";
+      const isOwner = Boolean(userId && report.user_id === userId);
+      if (!isAdmin && !isOwner) {
+        return "Anda hanya dapat mengatur deadline laporan milik sendiri.";
+      }
 
       const normalizedNote = deadlineAt ? deadlineNote?.trim() || null : null;
 
@@ -423,15 +440,21 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       setReports(optimisticReports);
 
       try {
-        const { error: updateError } = await supabase
+        const { data: updatedRows, error: updateError } = await supabase
           .from("reports")
           .update({
             deadline_at: deadlineAt,
             deadline_note: normalizedNote,
           })
-          .eq("id", report.id);
+          .eq("id", report.id)
+          .select("id");
 
         if (updateError) throw new Error(updateError.message);
+        if (!updatedRows || updatedRows.length === 0) {
+          throw new Error(
+            "Deadline tidak tersimpan. Pastikan migration SQL izin deadline pemilik laporan sudah dijalankan di Supabase.",
+          );
+        }
         knownDeadlines.current.set(report.id, deadlineAt);
         pendingMobileDeadlineChanges.current.delete(report.id);
         return null;
@@ -450,12 +473,17 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
           : "Gagal memperbarui deadline.";
       }
     },
-    [isAdmin],
+    [isAdmin, userId],
   );
 
-  // DELETE + Optimistic UI.
+  // DELETE + Optimistic UI (khusus pemilik laporan).
   const deleteReport = useCallback(
     async (report: Report): Promise<string | null> => {
+      if (!userId) return "Anda belum masuk.";
+      if (report.user_id !== userId) {
+        return "Anda hanya dapat menghapus laporan milik sendiri.";
+      }
+
       const remainingReports = reportsRef.current.filter(
         (item) => item.id !== report.id,
       );
@@ -464,12 +492,17 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       setReports(remainingReports);
 
       try {
-        const { error: deleteError } = await supabase
+        const { data: deletedRows, error: deleteError } = await supabase
           .from("reports")
           .delete()
-          .eq("id", report.id);
+          .eq("id", report.id)
+          .eq("user_id", userId)
+          .select("id");
 
         if (deleteError) throw new Error(deleteError.message);
+        if (!deletedRows || deletedRows.length === 0) {
+          throw new Error("Laporan tidak dapat dihapus (bukan milik akun Anda).");
+        }
         return null;
       } catch (caught) {
         // Rollback: kembalikan item lalu urutkan ulang.
@@ -479,7 +512,7 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
         return caught instanceof Error ? caught.message : "Gagal menghapus laporan.";
       }
     },
-    [],
+    [userId],
   );
 
   const value = useMemo<ReportsContextType>(

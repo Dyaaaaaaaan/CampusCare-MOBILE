@@ -120,6 +120,14 @@ export default function LoginScreen() {
       setFeedback({ type: "error", message: "Nama lengkap wajib diisi." });
       return;
     }
+    if (!isSupabaseConfigured) {
+      setFeedback({
+        type: "error",
+        message:
+          "Konfigurasi Supabase belum dimuat (EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY kosong). Pastikan variabel environment terpasang saat build.",
+      });
+      return;
+    }
 
     setLoading(true);
     setFeedback(null);
@@ -139,8 +147,8 @@ export default function LoginScreen() {
         }
 
         if (data.session) {
-          // Confirm email nonaktif -> langsung punya sesi; guard mengarahkan ke Home.
-          router.replace("/");
+          // Confirm email nonaktif -> langsung punya sesi; arahkan ke tab Beranda.
+          router.replace("/(app)/(tabs)");
         } else {
           // Confirm email aktif -> user harus verifikasi lewat email dulu.
           setFeedback({
@@ -161,7 +169,7 @@ export default function LoginScreen() {
           return;
         }
 
-        router.replace("/");
+        router.replace("/(app)/(tabs)");
       }
     } catch (error) {
       // Error jaringan / tak terduga: tampilkan pesan, jangan crash.

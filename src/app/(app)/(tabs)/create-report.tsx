@@ -6,6 +6,11 @@ import {
   hapticWarning,
 } from "@/services/haptics";
 import { useReports } from "@/store/reports-store";
+import {
+  DEADLINE_PRESETS,
+  addSecondsToNowInputs,
+  parseCustomDeadlineInput,
+} from "@/utils/deadline";
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
@@ -65,6 +70,24 @@ export default function CreateReportScreen() {
   const [photoName, setPhotoName] = useState<string | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [deadlineDateInput, setDeadlineDateInput] = useState("");
+  const [deadlineTimeInput, setDeadlineTimeInput] = useState("23:59");
+  const [deadlineNoteInput, setDeadlineNoteInput] = useState("");
+
+  function handleApplyDeadlinePreset(seconds: number) {
+    const next = addSecondsToNowInputs(seconds);
+    setDeadlineDateInput(next.dateInput);
+    setDeadlineTimeInput(next.timeInput);
+    setError("");
+    void hapticSelection();
+  }
+
+  function handleClearDeadline() {
+    setDeadlineDateInput("");
+    setDeadlineTimeInput("23:59");
+    setDeadlineNoteInput("");
+    void hapticSelection();
+  }
 
   async function handlePickPhoto() {
     const result = await DocumentPicker.getDocumentAsync({
@@ -169,6 +192,20 @@ export default function CreateReportScreen() {
       return;
     }
 
+    let deadlineAt: string | null = null;
+    if (deadlineDateInput.trim()) {
+      const parsed = parseCustomDeadlineInput(
+        deadlineDateInput,
+        deadlineTimeInput,
+      );
+      if (parsed.error || !parsed.iso) {
+        setError(parsed.error ?? "Format deadline tidak valid.");
+        void hapticError();
+        return;
+      }
+      deadlineAt = parsed.iso;
+    }
+
     setError("");
     setSubmitting(true);
 
@@ -180,6 +217,8 @@ export default function CreateReportScreen() {
       latitude: coordinates?.latitude ?? null,
       longitude: coordinates?.longitude ?? null,
       photoUri,
+      deadline_at: deadlineAt,
+      deadline_note: deadlineAt ? deadlineNoteInput.trim() || null : null,
     });
 
     setSubmitting(false);
@@ -199,7 +238,10 @@ export default function CreateReportScreen() {
     setDetectedAddress(null);
     setPhotoUri(null);
     setPhotoName(null);
-    router.replace("/"); // router.replace()
+    setDeadlineDateInput("");
+    setDeadlineTimeInput("23:59");
+    setDeadlineNoteInput("");
+    router.replace("/(app)/(tabs)"); // kembali ke Beranda
   }
 
   return (
@@ -347,6 +389,71 @@ export default function CreateReportScreen() {
             textAlignVertical="top"
             style={[styles.input, styles.multiline]}
           />
+
+          <Text style={styles.label}>Target Deadline Perbaikan (opsional)</Text>
+          <Text style={styles.deadlineHint}>
+            Tentukan tenggat waktu agar pihak kampus dapat segera menindaklanjuti.
+          </Text>
+          <View style={styles.chipRow}>
+            {DEADLINE_PRESETS.map((preset) => (
+              <Pressable
+                key={preset.label}
+                style={styles.areaChip}
+                onPress={() => handleApplyDeadlinePreset(preset.seconds)}
+                disabled={submitting}
+              >
+                <Text style={styles.areaChipText}>{preset.label}</Text>
+              </Pressable>
+            ))}
+            {deadlineDateInput.trim() ? (
+              <Pressable
+                style={styles.clearDeadlineChip}
+                onPress={handleClearDeadline}
+                disabled={submitting}
+              >
+                <Text style={styles.clearDeadlineChipText}>Kosongkan</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <View style={styles.deadlineRow}>
+            <View style={styles.deadlineDateCol}>
+              <Text style={styles.deadlineSubLabel}>Tanggal (YYYY-MM-DD)</Text>
+              <TextInput
+                value={deadlineDateInput}
+                onChangeText={(value) => {
+                  setDeadlineDateInput(value);
+                  setError("");
+                }}
+                placeholder="2026-12-30"
+                placeholderTextColor="#94a3b8"
+                autoCapitalize="none"
+                style={styles.input}
+              />
+            </View>
+            <View style={styles.deadlineTimeCol}>
+              <Text style={styles.deadlineSubLabel}>Jam (HH:MM)</Text>
+              <TextInput
+                value={deadlineTimeInput}
+                onChangeText={(value) => {
+                  setDeadlineTimeInput(value);
+                  setError("");
+                }}
+                placeholder="17:00"
+                placeholderTextColor="#94a3b8"
+                autoCapitalize="none"
+                style={styles.input}
+              />
+            </View>
+          </View>
+          {deadlineDateInput.trim() ? (
+            <TextInput
+              value={deadlineNoteInput}
+              onChangeText={setDeadlineNoteInput}
+              placeholder="Catatan deadline (opsional, mis: Sebelum UAS)"
+              placeholderTextColor="#94a3b8"
+              style={styles.input}
+            />
+          ) : null}
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -524,6 +631,42 @@ const styles = StyleSheet.create({
   },
   areaChipTextActive: {
     color: "#1d4ed8",
+  },
+  deadlineHint: {
+    color: "#64748b",
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 4,
+  },
+  deadlineRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 6,
+  },
+  deadlineDateCol: {
+    flex: 1.4,
+  },
+  deadlineTimeCol: {
+    flex: 0.9,
+  },
+  deadlineSubLabel: {
+    color: "#475569",
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: 6,
+  },
+  clearDeadlineChip: {
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    borderRadius: 999,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    backgroundColor: "#fef2f2",
+  },
+  clearDeadlineChipText: {
+    color: "#dc2626",
+    fontSize: 12,
+    fontWeight: "600",
   },
   multiline: { minHeight: 110 },
   error: { color: "#dc2626", marginVertical: 8 },
