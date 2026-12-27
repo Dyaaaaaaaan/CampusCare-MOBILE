@@ -151,6 +151,31 @@ export async function notifyReportStatusChanged(
   });
 }
 
+export async function notifyReportDeadlineUpdated(
+  reportId: string,
+  title: string,
+  formattedDeadline: string | null,
+  deadlineNote?: string | null,
+) {
+  if (!(await hasNotificationPermission(false))) return;
+
+  if (!formattedDeadline) {
+    await showReportNotification({
+      reportId,
+      title: "Deadline laporan dihapus",
+      body: `Admin menghapus tenggat waktu pada laporan “${title}”.`,
+    });
+    return;
+  }
+
+  const noteSuffix = deadlineNote?.trim() ? ` (${deadlineNote.trim()})` : "";
+  await showReportNotification({
+    reportId,
+    title: "Deadline baru dari admin",
+    body: `Laporan “${title}” ditargetkan selesai pada ${formattedDeadline}${noteSuffix}.`,
+  });
+}
+
 export async function scheduleReportFollowUpReminder(
   reportId: string,
   title: string,

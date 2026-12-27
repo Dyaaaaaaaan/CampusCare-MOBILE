@@ -4,8 +4,10 @@ import {
   ensureNotificationPermission,
   notifyAdminNewReport,
   notifyReportCreated,
+  notifyReportDeadlineUpdated,
   notifyReportStatusChanged,
 } from "@/services/report-notifications";
+import { formatDeadlineDate } from "@/utils/deadline";
 import { useAuth } from "@/store/auth-context";
 import React, {
   createContext,
@@ -31,6 +33,8 @@ export interface Report {
   created_at: string;
   latitude: number | null;
   longitude: number | null;
+  deadline_at?: string | null;
+  deadline_note?: string | null;
   photoUri?: string | null;
   photo_uri?: string | null;
 }
@@ -47,6 +51,11 @@ interface ReportsContextType {
   refresh: () => Promise<void>;
   addReport: (report: NewReport) => Promise<string | null>;
   updateStatus: (report: Report, status: ReportStatus) => Promise<string | null>;
+  updateDeadline: (
+    report: Report,
+    deadlineAt: string | null,
+    deadlineNote?: string | null,
+  ) => Promise<string | null>;
   deleteReport: (report: Report) => Promise<string | null>;
 }
 
@@ -69,11 +78,16 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
   const requestId = useRef(0);
   const reportsRef = useRef<Report[]>([]);
   const knownStatuses = useRef(new Map<string, ReportStatus>());
+  const knownDeadlines = useRef(new Map<string, string | null>());
   const pendingMobileStatusChanges = useRef(new Set<string>());
+  const pendingMobileDeadlineChanges = useRef(new Set<string>());
 
   useEffect(() => {
     reportsRef.current = reports;
     knownStatuses.current = new Map(reports.map((report) => [report.id, report.status]));
+    knownDeadlines.current = new Map(
+      reports.map((report) => [report.id, report.deadline_at ?? null]),
+    );
   }, [reports]);
 
   // READ (SELECT): urut dari terbaru. Isolasi data dijaga oleh RLS di database,
@@ -100,6 +114,9 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
         knownStatuses.current = new Map(
           nextReports.map((report) => [report.id, report.status]),
         );
+        knownDeadlines.current = new Map(
+          nextReports.map((report) => [report.id, report.deadline_at ?? null]),
+        );
         setReports(nextReports);
       }
     } catch (caught) {
@@ -119,7 +136,9 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       requestId.current++;
       reportsRef.current = [];
       knownStatuses.current.clear();
+      knownDeadlines.current.clear();
       pendingMobileStatusChanges.current.clear();
+      pendingMobileDeadlineChanges.current.clear();
       // Prevent a previous account's reports from rendering after sign-out.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setReports([]);
@@ -177,12 +196,26 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       if (!updated.id || !updated.status) return;
 
       const previousStatus = knownStatuses.current.get(updated.id);
+      const previousDeadline = knownDeadlines.current.get(updated.id) ?? null;
+      const hasDeadlineField = Object.prototype.hasOwnProperty.call(
+        payload.new,
+        "deadline_at",
+      );
+      const nextDeadline = hasDeadlineField
+        ? (updated.deadline_at ?? null)
+        : previousDeadline;
       const isOwnMobileChange = pendingMobileStatusChanges.current.has(updated.id);
+      const isOwnDeadlineChange = pendingMobileDeadlineChanges.current.has(
+        updated.id,
+      );
       const previousReport = reportsRef.current.find(
         (report) => report.id === updated.id,
       );
 
       knownStatuses.current.set(updated.id, updated.status);
+      if (hasDeadlineField) {
+        knownDeadlines.current.set(updated.id, nextDeadline);
+      }
       if (previousReport) {
         const nextReports = reportsRef.current.map((report) =>
           report.id === updated.id ? { ...report, ...updated } : report,
@@ -201,6 +234,20 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
           updated.id,
           previousReport.title,
           updated.status,
+        );
+      }
+
+      if (
+        previousReport &&
+        hasDeadlineField &&
+        previousDeadline !== nextDeadline &&
+        !isOwnDeadlineChange
+      ) {
+        void notifyReportDeadlineUpdated(
+          updated.id,
+          previousReport.title,
+          nextDeadline ? formatDeadlineDate(nextDeadline) : null,
+          updated.deadline_note ?? null,
         );
       }
     }
@@ -351,6 +398,61 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
     [isAdmin],
   );
 
+  // UPDATE DEADLINE + Optimistic UI (khusus admin).
+  const updateDeadline = useCallback(
+    async (
+      report: Report,
+      deadlineAt: string | null,
+      deadlineNote?: string | null,
+    ): Promise<string | null> => {
+      if (!isAdmin) return "Hanya admin yang dapat mengatur deadline laporan.";
+
+      const normalizedNote = deadlineAt ? deadlineNote?.trim() || null : null;
+
+      pendingMobileDeadlineChanges.current.add(report.id);
+      const optimisticReports = reportsRef.current.map((item) =>
+        item.id === report.id
+          ? {
+              ...item,
+              deadline_at: deadlineAt,
+              deadline_note: normalizedNote,
+            }
+          : item,
+      );
+      reportsRef.current = optimisticReports;
+      setReports(optimisticReports);
+
+      try {
+        const { error: updateError } = await supabase
+          .from("reports")
+          .update({
+            deadline_at: deadlineAt,
+            deadline_note: normalizedNote,
+          })
+          .eq("id", report.id);
+
+        if (updateError) throw new Error(updateError.message);
+        knownDeadlines.current.set(report.id, deadlineAt);
+        pendingMobileDeadlineChanges.current.delete(report.id);
+        return null;
+      } catch (caught) {
+        // Rollback ke deadline sebelumnya.
+        setReports((current) =>
+          current.map((item) => (item.id === report.id ? report : item)),
+        );
+        reportsRef.current = reportsRef.current.map((item) =>
+          item.id === report.id ? report : item,
+        );
+        knownDeadlines.current.set(report.id, report.deadline_at ?? null);
+        pendingMobileDeadlineChanges.current.delete(report.id);
+        return caught instanceof Error
+          ? caught.message
+          : "Gagal memperbarui deadline.";
+      }
+    },
+    [isAdmin],
+  );
+
   // DELETE + Optimistic UI.
   const deleteReport = useCallback(
     async (report: Report): Promise<string | null> => {
@@ -389,9 +491,20 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
       refresh,
       addReport,
       updateStatus,
+      updateDeadline,
       deleteReport,
     }),
-    [reports, isLoading, isRefreshing, error, refresh, addReport, updateStatus, deleteReport],
+    [
+      reports,
+      isLoading,
+      isRefreshing,
+      error,
+      refresh,
+      addReport,
+      updateStatus,
+      updateDeadline,
+      deleteReport,
+    ],
   );
 
   return <ReportsContext.Provider value={value}>{children}</ReportsContext.Provider>;

@@ -13,6 +13,14 @@ import {
 } from "@/services/report-notifications";
 import { REPORT_STATUSES, ReportStatus, useReports } from "@/store/reports-store";
 import { useAuth } from "@/store/auth-context";
+import {
+  DEADLINE_PRESETS,
+  addSecondsToNowInputs,
+  getDeadlineInfo,
+  parseCustomDeadlineInput,
+  toDateInputValue,
+  toTimeInputValue,
+} from "@/utils/deadline";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -25,6 +33,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 
@@ -32,7 +41,7 @@ export default function DetailScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { reports, updateStatus, deleteReport } = useReports();
+  const { reports, updateStatus, updateDeadline, deleteReport } = useReports();
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [selectedPresetIndex, setSelectedPresetIndex] = useState(0);
@@ -40,6 +49,25 @@ export default function DetailScreen() {
     useState<ActiveFollowUpReminder | null>(null);
   const [reminderBusy, setReminderBusy] = useState(false);
   const [photoModalVisible, setPhotoModalVisible] = useState(false);
+  const report = reports.find((item) => item.id === id);
+  const reportId = report?.id;
+  const canManageStatus = user?.app_metadata?.role === "admin";
+  const deadlineInfo = report
+    ? getDeadlineInfo(report.deadline_at, report.status)
+    : null;
+
+  const [deadlineDateInput, setDeadlineDateInput] = useState(() =>
+    report?.deadline_at ? toDateInputValue(report.deadline_at) : "",
+  );
+  const [deadlineTimeInput, setDeadlineTimeInput] = useState(() =>
+    report?.deadline_at ? toTimeInputValue(report.deadline_at) : "23:59",
+  );
+  const [deadlineNoteInput, setDeadlineNoteInput] = useState(
+    () => report?.deadline_note ?? "",
+  );
+  const [deadlineError, setDeadlineError] = useState("");
+  const [deadlineSuccess, setDeadlineSuccess] = useState("");
+  const [deadlineBusy, setDeadlineBusy] = useState(false);
 
   const expandAnim = useRef(new Animated.Value(0.88)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -66,10 +94,6 @@ export default function DetailScreen() {
       ]).start();
     });
   }, [expandAnim, opacityAnim]);
-
-  const report = reports.find((item) => item.id === id);
-  const reportId = report?.id;
-  const canManageStatus = user?.app_metadata?.role === "admin";
 
   useEffect(() => {
     if (!reportId) return;
@@ -111,6 +135,71 @@ export default function DetailScreen() {
     }
     void hapticSuccess();
     router.back();
+  }
+
+  function handleApplyDeadlinePreset(seconds: number) {
+    const next = addSecondsToNowInputs(seconds);
+    setDeadlineDateInput(next.dateInput);
+    setDeadlineTimeInput(next.timeInput);
+    setDeadlineError("");
+    setDeadlineSuccess("");
+    void hapticSelection();
+  }
+
+  async function handleSaveDeadline() {
+    if (!report || deadlineBusy) return;
+    setDeadlineError("");
+    setDeadlineSuccess("");
+
+    const parsed = parseCustomDeadlineInput(
+      deadlineDateInput,
+      deadlineTimeInput,
+    );
+    if (parsed.error || !parsed.iso) {
+      setDeadlineError(parsed.error ?? "Format deadline tidak valid.");
+      void hapticError();
+      return;
+    }
+
+    setDeadlineBusy(true);
+    try {
+      const failure = await updateDeadline(
+        report,
+        parsed.iso,
+        deadlineNoteInput,
+      );
+      if (failure) {
+        setDeadlineError(failure);
+        void hapticError();
+        return;
+      }
+      setDeadlineSuccess("Deadline berhasil disimpan dan dikirim ke user.");
+      void hapticSuccess();
+    } finally {
+      setDeadlineBusy(false);
+    }
+  }
+
+  async function handleClearDeadline() {
+    if (!report || deadlineBusy) return;
+    setDeadlineError("");
+    setDeadlineSuccess("");
+    setDeadlineBusy(true);
+    try {
+      const failure = await updateDeadline(report, null, null);
+      if (failure) {
+        setDeadlineError(failure);
+        void hapticError();
+        return;
+      }
+      setDeadlineDateInput("");
+      setDeadlineTimeInput("23:59");
+      setDeadlineNoteInput("");
+      setDeadlineSuccess("Deadline berhasil dihapus.");
+      void hapticSuccess();
+    } finally {
+      setDeadlineBusy(false);
+    }
   }
 
   async function handleScheduleReminder() {
@@ -222,6 +311,56 @@ export default function DetailScreen() {
 
         <Text style={styles.label}>Deskripsi</Text>
         <Text style={styles.value}>{report.description}</Text>
+
+        <Text style={styles.label}>Deadline Tindak Lanjut</Text>
+        {deadlineInfo ? (
+          <View
+            style={[
+              styles.deadlineBox,
+              {
+                backgroundColor: deadlineInfo.bgColor,
+                borderColor: deadlineInfo.borderColor,
+              },
+            ]}
+          >
+            <View style={styles.deadlineBoxRow}>
+              <Text
+                style={[styles.deadlineDateText, { color: deadlineInfo.textColor }]}
+              >
+                {deadlineInfo.formattedDate}
+              </Text>
+              <View
+                style={[
+                  styles.deadlineBadge,
+                  { backgroundColor: "rgba(255,255,255,0.75)" },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.deadlineBadgeText,
+                    { color: deadlineInfo.textColor },
+                  ]}
+                >
+                  {deadlineInfo.badgeText}
+                </Text>
+              </View>
+            </View>
+            {report.deadline_note ? (
+              <Text
+                style={[
+                  styles.deadlineNoteText,
+                  { color: deadlineInfo.textColor },
+                ]}
+              >
+                Catatan admin: {report.deadline_note}
+              </Text>
+            ) : null}
+          </View>
+        ) : (
+          <Text style={styles.deadlineEmptyText}>
+            Belum ditentukan oleh admin.
+          </Text>
+        )}
       </View>
 
       {canManageStatus ? (
@@ -245,10 +384,114 @@ export default function DetailScreen() {
               </Pressable>
             ))}
           </View>
+
+          <View style={styles.deadlineAdminCard}>
+            <Text style={styles.reminderTitle}>Atur Deadline Kustom</Text>
+            <Text style={styles.reminderHint}>
+              Tentukan tenggat waktu penyelesaian untuk user. Perubahan akan
+              langsung dikirim secara realtime.
+            </Text>
+
+            <View style={styles.presetRow}>
+              {DEADLINE_PRESETS.map((preset) => (
+                <Pressable
+                  key={preset.label}
+                  style={styles.presetChip}
+                  onPress={() => handleApplyDeadlinePreset(preset.seconds)}
+                >
+                  <Text style={styles.presetChipText}>{preset.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.deadlineInputRow}>
+              <View style={styles.deadlineInputCol}>
+                <Text style={styles.inputLabel}>Tanggal (YYYY-MM-DD)</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={deadlineDateInput}
+                  onChangeText={(value) => {
+                    setDeadlineDateInput(value);
+                    setDeadlineError("");
+                    setDeadlineSuccess("");
+                  }}
+                  placeholder="2026-12-25"
+                  placeholderTextColor="#94a3b8"
+                  autoCapitalize="none"
+                />
+              </View>
+              <View style={styles.deadlineTimeCol}>
+                <Text style={styles.inputLabel}>Jam (HH:MM)</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={deadlineTimeInput}
+                  onChangeText={(value) => {
+                    setDeadlineTimeInput(value);
+                    setDeadlineError("");
+                    setDeadlineSuccess("");
+                  }}
+                  placeholder="17:00"
+                  placeholderTextColor="#94a3b8"
+                  autoCapitalize="none"
+                />
+              </View>
+            </View>
+
+            <Text style={styles.inputLabel}>Catatan untuk user (opsional)</Text>
+            <TextInput
+              style={[styles.textInput, styles.noteInput]}
+              value={deadlineNoteInput}
+              onChangeText={(value) => {
+                setDeadlineNoteInput(value);
+                setDeadlineSuccess("");
+              }}
+              placeholder="Contoh: Teknisi dijadwalkan datang pagi hari"
+              placeholderTextColor="#94a3b8"
+              multiline
+            />
+
+            {deadlineError ? (
+              <Text style={styles.error}>{deadlineError}</Text>
+            ) : null}
+            {deadlineSuccess ? (
+              <Text style={styles.successText}>{deadlineSuccess}</Text>
+            ) : null}
+
+            <View style={styles.deadlineActionRow}>
+              <Pressable
+                style={[
+                  styles.button,
+                  styles.saveDeadlineButton,
+                  deadlineBusy && styles.disabledButton,
+                ]}
+                onPress={handleSaveDeadline}
+                disabled={deadlineBusy}
+              >
+                {deadlineBusy ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text style={styles.buttonText}>Simpan Deadline</Text>
+                )}
+              </Pressable>
+
+              {report.deadline_at ? (
+                <Pressable
+                  style={[
+                    styles.clearDeadlineButton,
+                    deadlineBusy && styles.disabledButton,
+                  ]}
+                  onPress={handleClearDeadline}
+                  disabled={deadlineBusy}
+                >
+                  <Text style={styles.clearDeadlineText}>Hapus</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
         </>
       ) : (
         <Text style={styles.adminNote}>
-          Status diperbarui oleh admin melalui CampusCare Web.
+          Status dan deadline laporan diperbarui oleh admin melalui CampusCare.
         </Text>
       )}
 
@@ -505,6 +748,111 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: "#dbeafe", borderColor: "#2563eb" },
   chipText: { color: "#475569", fontWeight: "600", fontSize: 13 },
   chipTextActive: { color: "#1d4ed8" },
+  deadlineBox: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 8,
+    gap: 6,
+  },
+  deadlineBoxRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  deadlineDateText: {
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  deadlineBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  deadlineBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  deadlineNoteText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  deadlineEmptyText: {
+    color: "#64748b",
+    fontSize: 14,
+    fontStyle: "italic",
+    marginTop: 5,
+  },
+  deadlineAdminCard: {
+    backgroundColor: "#ffffff",
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  deadlineInputRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 12,
+  },
+  deadlineInputCol: {
+    flex: 1.4,
+  },
+  deadlineTimeCol: {
+    flex: 1,
+  },
+  inputLabel: {
+    color: "#334155",
+    fontSize: 12,
+    fontWeight: "600",
+    marginBottom: 6,
+  },
+  textInput: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: "#0f172a",
+    backgroundColor: "#f8fafc",
+  },
+  noteInput: {
+    minHeight: 64,
+    textAlignVertical: "top",
+    marginBottom: 12,
+  },
+  deadlineActionRow: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "center",
+  },
+  saveDeadlineButton: {
+    flex: 1,
+    backgroundColor: "#1D61E7",
+  },
+  clearDeadlineButton: {
+    borderWidth: 1,
+    borderColor: "#fca5a5",
+    backgroundColor: "#fef2f2",
+    paddingVertical: 15,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    alignItems: "center",
+  },
+  clearDeadlineText: {
+    color: "#dc2626",
+    fontWeight: "700",
+  },
+  successText: {
+    color: "#15803d",
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: 10,
+  },
   error: { color: "#dc2626", marginBottom: 12 },
   confirmRow: { flexDirection: "row", gap: 10, marginTop: 14 },
   danger: {

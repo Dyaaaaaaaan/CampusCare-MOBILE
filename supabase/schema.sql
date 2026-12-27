@@ -14,15 +14,19 @@ create table if not exists public.reports (
   description text not null,
   latitude    double precision,
   longitude   double precision,
-  status      text not null default 'Menunggu'
-                check (status in ('Menunggu', 'Diproses', 'Selesai')),
-  created_at  timestamptz not null default timezone('utc', now())
+  status        text not null default 'Menunggu'
+                  check (status in ('Menunggu', 'Diproses', 'Selesai')),
+  deadline_at   timestamptz,
+  deadline_note text,
+  created_at    timestamptz not null default timezone('utc', now())
 );
 
 -- Tambahkan kolom untuk tabel yang dibuat sebelum Modul 5.
 alter table public.reports
   add column if not exists latitude double precision,
-  add column if not exists longitude double precision;
+  add column if not exists longitude double precision,
+  add column if not exists deadline_at timestamptz,
+  add column if not exists deadline_note text;
 
 do $$
 begin

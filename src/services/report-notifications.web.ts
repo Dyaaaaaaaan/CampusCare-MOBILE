@@ -28,6 +28,13 @@ export async function notifyReportStatusChanged(
   _status: string,
 ) {}
 
+export async function notifyReportDeadlineUpdated(
+  _reportId: string,
+  _title: string,
+  _formattedDeadline: string | null,
+  _deadlineNote?: string | null,
+) {}
+
 export async function scheduleReportFollowUpReminder(
   _reportId: string,
   _title: string,

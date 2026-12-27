@@ -1,6 +1,7 @@
 import { getWeatherWithPromise } from "@/services/weatherService";
 import { useAuth } from "@/store/auth-context";
 import { Report, useReports } from "@/store/reports-store";
+import { getDeadlineInfo } from "@/utils/deadline";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { useRouter } from "expo-router";
@@ -499,6 +500,10 @@ export default function HomeScreen() {
         (showAllReports ? filteredReports : filteredReports.slice(0, 3)).map(
           (report) => {
             const badge = statusBadgeStyle(report.status);
+            const deadlineInfo = getDeadlineInfo(
+              report.deadline_at,
+              report.status,
+            );
             return (
               <Pressable
                 key={report.id}
@@ -533,10 +538,39 @@ export default function HomeScreen() {
                   <Text style={styles.location} numberOfLines={1}>
                     {report.location}
                   </Text>
-                  <View style={[styles.badge, { backgroundColor: badge.bg }]}>
-                    <Text style={[styles.badgeText, { color: badge.text }]}>
-                      {report.status}
-                    </Text>
+                  <View style={styles.badgeRow}>
+                    <View style={[styles.badge, { backgroundColor: badge.bg }]}>
+                      <Text style={[styles.badgeText, { color: badge.text }]}>
+                        {report.status}
+                      </Text>
+                    </View>
+                    {deadlineInfo ? (
+                      <View
+                        style={[
+                          styles.badge,
+                          styles.deadlineBadge,
+                          {
+                            backgroundColor: deadlineInfo.bgColor,
+                            borderColor: deadlineInfo.borderColor,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name="time-outline"
+                          size={11}
+                          color={deadlineInfo.textColor}
+                        />
+                        <Text
+                          style={[
+                            styles.badgeText,
+                            { color: deadlineInfo.textColor },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {deadlineInfo.badgeText}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                 </View>
 
@@ -878,12 +912,24 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#64748B",
   },
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 2,
+  },
   badge: {
     alignSelf: "flex-start",
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 8,
-    marginTop: 2,
+  },
+  deadlineBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
   },
   badgeText: {
     fontSize: 11,
